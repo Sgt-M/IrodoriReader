@@ -13,6 +13,8 @@ public class MainForm : Form
     private TextBox _txtInput = null!;
     private TextBox _txtLog = null!;
     private ComboBox _cmbVoice = null!;
+    private ComboBox _cmbSteps = null!;
+    private Label _lblSteps = null!;
     private RadioButton _rbFast = null!;
     private RadioButton _rbCpu = null!;
     private RadioButton _rbQuality = null!;
@@ -103,6 +105,33 @@ public class MainForm : Form
             }
         };
 
+        // ステップ数選択。選択肢はモード依存（UpdateStepsCombo 参照）:
+        // 高品質(RF)=既定(40)/8/12/16/20、高速・CPU(MeanFlow)=既定(4)/2/8/16
+        _lblSteps = new Label { Text = "ステップ数:", AutoSize = true, Location = new Point(8, 44) };
+        _cmbSteps = new ComboBox
+        {
+            DropDownStyle = ComboBoxStyle.DropDownList,
+            Location = new Point(92, 40),
+            Width = 100,
+        };
+        // 初期投入はラジオボタン生成後の UpdateStepsCombo()（BuildUi 末尾）で行う
+        _cmbSteps.SelectedIndexChanged += (_, _) =>
+        {
+            if (_suppressStepsEvent) return;
+            if (_rbFast.Checked || _rbCpu.Checked)
+            {
+                var v = _cmbSteps.SelectedIndex switch { 1 => 2, 2 => 8, 3 => 16, _ => 0 };
+                if (_settings.FastNumSteps != v) { _settings.FastNumSteps = v; _settings.Save(); }
+            }
+            else
+            {
+                var v = _cmbSteps.SelectedIndex switch { 1 => 8, 2 => 12, 3 => 16, 4 => 20, _ => 0 };
+                if (_settings.QualityNumSteps != v) { _settings.QualityNumSteps = v; _settings.Save(); }
+            }
+        };
+        new ToolTip().SetToolTip(_cmbSteps,
+            "サンプリングステップ数。\n既定 = モデルの既定ステップ数（高品質: RF 40 / 高速・CPU: MeanFlow 4）。\n小さいほど速く低品質、大きいほど高品質で減速します。\n実測 (RTX 5080): 高品質20≒40の1.5倍速、高速2≒4の1.1倍速。");
+
         _rbQuality = new RadioButton { Text = "高品質 (RF40)", Location = new Point(272, 11), AutoSize = true, Checked = !_settings.UseFastMode && !_settings.UseCpuMode };
         _rbFast = new RadioButton { Text = "高速 (MeanFlow4)", Location = new Point(272, 37), AutoSize = true, Checked = _settings.UseFastMode && !_settings.UseCpuMode };
         _rbCpu = new RadioButton { Text = "CPU (GPU不要)", Location = new Point(272, 63), AutoSize = true, Checked = _settings.UseCpuMode };
@@ -127,12 +156,15 @@ public class MainForm : Form
 
         bottomPanel.Controls.Add(lblVoice);
         bottomPanel.Controls.Add(_cmbVoice);
+        bottomPanel.Controls.Add(_lblSteps);
+        bottomPanel.Controls.Add(_cmbSteps);
         bottomPanel.Controls.Add(_rbQuality);
         bottomPanel.Controls.Add(_rbFast);
         bottomPanel.Controls.Add(_rbCpu);
         bottomPanel.Controls.Add(btnSettings);
         bottomPanel.Controls.Add(btnDict);
         bottomPanel.Controls.Add(_lblStatus);
+        UpdateStepsCombo();
 
         // 下（クイック設定の上）: 速度・音量スライダー — 読み上げ既定値に即反映
         var sliderPanel = new TableLayoutPanel
@@ -314,10 +346,34 @@ public class MainForm : Form
         _txtInput.Clear();
     }
 
+    private bool _suppressStepsEvent;
+
+    /// <summary>ステップ数コンボを現モード向けに再構築し選択を同期する。
+    /// 高品質(RF)=既定(40)/8/12/16/20、高速・CPU(MeanFlow)=既定(4)/2/8/16。</summary>
+    private void UpdateStepsCombo()
+    {
+        if (_cmbSteps == null || _lblSteps == null || _rbFast == null || _rbCpu == null) return;
+        var meanFlow = _rbFast.Checked || _rbCpu.Checked;
+        _suppressStepsEvent = true;
+        _cmbSteps.Items.Clear();
+        if (meanFlow)
+        {
+            _cmbSteps.Items.AddRange(new object[] { "既定 (4)", "2", "8", "16" });
+            _cmbSteps.SelectedIndex = _settings.FastNumSteps switch { 2 => 1, 8 => 2, 16 => 3, _ => 0 };
+        }
+        else
+        {
+            _cmbSteps.Items.AddRange(new object[] { "既定 (40)", "8", "12", "16", "20" });
+            _cmbSteps.SelectedIndex = _settings.QualityNumSteps switch { 8 => 1, 12 => 2, 16 => 3, 20 => 4, _ => 0 };
+        }
+        _suppressStepsEvent = false;
+    }
+
     private void ApplyMode()
     {
         var cpu = _rbCpu.Checked;
         var fast = _rbFast.Checked;
+        UpdateStepsCombo();
         if (_settings.UseCpuMode == cpu && _settings.UseFastMode == fast) return;
         _settings.UseCpuMode = cpu;
         _settings.UseFastMode = fast;

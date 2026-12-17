@@ -182,6 +182,9 @@ public sealed class SpeechEngine : IDisposable
                     }
                     var volumeFactor = ResolveVolume(item) / 100.0;
                     var serverUrl = _settings.ResolveServerUrl();
+                    // ステップ数: 高品質(RF)=QualityNumSteps、高速/CPU(MeanFlow)=FastNumSteps（0=モデル既定: RF40/MF4）
+                    var stepsCfg = meanFlow ? _settings.FastNumSteps : _settings.QualityNumSteps;
+                    item.NumSteps = stepsCfg > 0 ? Math.Min(stepsCfg, 200) : 0;
                     var started = DateTime.Now;
                     var chunks = 0;
                     var firstChunkMs = -1L;
@@ -195,7 +198,8 @@ public sealed class SpeechEngine : IDisposable
                         chunks++;
                     }
                     var seedInfo = _tts.LastSeed is long usedSeed ? $"、seed={usedSeed}" : "";
-                    _log($"読み上げ完了: {chunks} チャンク、初発話 {firstChunkMs} ms、speed={item.Speed / 100.0:F2}x{seedInfo}");
+                    var stepsInfo = item.NumSteps > 0 ? $"、steps={item.NumSteps}" : "";
+                    _log($"読み上げ完了: {chunks} チャンク、初発話 {firstChunkMs} ms、speed={item.Speed / 100.0:F2}x{stepsInfo}{seedInfo}");
                     ItemFinished?.Invoke(item, chunks);
                 }
                 catch (OperationCanceledException) { /* skip/stop */ }

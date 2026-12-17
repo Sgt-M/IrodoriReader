@@ -10,6 +10,10 @@
     <AssemblyName>IrodoriReader</AssemblyName>
     <ApplicationHighDpiMode>SystemAware</ApplicationHighDpiMode>
     <Version>0.1.0</Version>
+    <!-- SHA-256 git リポジトリでは SDK 同梱の SourceLink SCM クエリが
+         64桁ハッシュを「無効なコミットハッシュ」と判定してビルドが失敗する → 無効化 -->
+    <EnableSourceLink>false</EnableSourceLink>
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
     <Product>IrodoriReader</Product>
     <Description>棒読みちゃんプロトコル互換の音声読み上げアプリ（Irodori-TTS v5 バックエンド）</Description>
   </PropertyGroup>

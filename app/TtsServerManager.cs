@@ -234,6 +234,9 @@ public sealed class TtsServerManager
                 psi.EnvironmentVariables["IRODORI_CODEC_DEVICE"] = "cpu";
             }
             psi.EnvironmentVariables["IRODORI_PRELOAD"] = "true";
+            // 周期的な empty_cache（既定: 10回合成ごと）は無効化。実測でレイテンテールの
+            // ススパイク消滅を確認（初発話 max -116ms・中央値 -15ms・コストゼロ）
+            psi.EnvironmentVariables["IRODORI_EMPTY_CACHE_INTERVAL"] = "0";
 
             var proc = Process.Start(psi);
             if (proc == null)

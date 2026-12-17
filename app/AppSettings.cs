@@ -81,6 +81,14 @@ public class AppSettings
     /// <summary>高品質モードの計算精度。</summary>
     public string QualityPrecision { get; set; } = "fp32";
 
+    /// <summary>高品質モード（RF）のサンプリングステップ数。0 = サーバー既定（40ステップ）。
+    /// 小さいほど速く低品質。UI選択値: 8/12/16/20。</summary>
+    public int QualityNumSteps { get; set; } = 0;
+
+    /// <summary>高速/CPUモード（MeanFlow）のサンプリングステップ数。0 = サーバー既定（4ステップ）。
+    /// UI選択値: 2/8/16。実測: 2≒4の12%速・8/16は減速（品質向上用途）。</summary>
+    public int FastNumSteps { get; set; } = 0;
+
     /// <summary>高速モードの計算精度（VRAM節約のため既定bf16）。</summary>
     public string FastPrecision { get; set; } = "bf16";
 
@@ -181,6 +189,9 @@ public class TalkItem
 
     /// <summary>声質（0=既定、1..N=プロファイル、10001+=SAPI5相当→既定にフォールバック）。</summary>
     public int VoiceIndex { get; set; } = 0;
+
+    /// <summary>サンプリングステップ数（高品質モードRFのみ有効）。0 = サーバー既定(40)。Engine が設定から毎件セットする。</summary>
+    public int NumSteps { get; set; } = 0;
 
     /// <summary>受信経路の表示用ラベル（TCP/HTTP/UI）。</summary>
     public string Source { get; set; } = "";
