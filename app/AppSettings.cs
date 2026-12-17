@@ -1,0 +1,193 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace IrodoriReader;
+
+/// <summary>1つの声色プロファイル。Irodori-TTS-Server の voice 解決にそのまま渡す。</summary>
+public class VoiceProfile
+{
+    /// <summary>UI 表示用の名前。</summary>
+    public string Name { get; set; } = "";
+
+    /// <summary>サーバー側 voices/ の参照音声ID。声デザインなら "none"。</summary>
+    public string VoiceId { get; set; } = "none";
+
+    /// <summary>話者を説明する Voice caption（日本語/英語可）。VoiceId が "none" なら必須。</summary>
+    public string VoiceCaption { get; set; } = "";
+
+    /// <summary>話し方を説明する Style caption。</summary>
+    public string StyleCaption { get; set; } = "";
+
+    /// <summary>固定シード。null = 毎回ランダム（合成ごとにサーバーが自動選択）。</summary>
+    public int? Seed { get; set; }
+
+    /// <summary>登録済みサンプル音声の元ファイルパス（表示用。実体はサーバーの voices/ フォルダ）。</summary>
+    public string RefSourcePath { get; set; } = "";
+
+    public VoiceProfile Clone() => (VoiceProfile)MemberwiseClone();
+}
+
+/// <summary>アプリ設定（exe 同梱 settings.json に保存）。</summary>
+public class AppSettings
+{
+    public int TcpPort { get; set; } = 50001;          // 棒読みちゃん Socket 連携のデフォルト
+    public int HttpPort { get; set; } = 50080;         // 棒読みちゃん HTTP 連携のデフォルト
+    public bool BindLoopbackOnly { get; set; } = true; // LAN 公開しない場合は true
+
+    /// <summary>高品質モード（RF 40ステップ）の Irodori-TTS-Server URL。</summary>
+    public string QualityServerUrl { get; set; } = "http://127.0.0.1:8088";
+
+    /// <summary>高速モード（MeanFlow 4ステップ）の Irodori-TTS-Server URL。</summary>
+    public string FastServerUrl { get; set; } = "http://127.0.0.1:8089";
+
+    /// <summary>CPU処理モードの Irodori-TTS-Server URL（GPU高速モードとは別ポートで排他運用）。</summary>
+    public string CpuServerUrl { get; set; } = "http://127.0.0.1:8090";
+
+    /// <summary>true = 高速モード（リアルタイムコメント向け）。false = 高品質モード（UseCpuMode=true ならCPUモード）。</summary>
+    public bool UseFastMode { get; set; } = true;
+
+    /// <summary>
+    /// true = CPU処理モード。MeanFlowチェックポイントをfp32でCPU実行し、GPU/VRAMを一切使わない。
+    /// 高品質/高速モードとは排他（UIのラジオボタンで保証）。独立ポート（CpuServerUrl）を使う。
+    /// </summary>
+    public bool UseCpuMode { get; set; } = false;
+
+    // ── TTSサーバー管理（VRAM節約: 2インスタンス常駐やめ、選択モードのみ起動）──
+
+    /// <summary>true = アプリがTTSサーバーの起動/停止を自動管理する。</summary>
+    public bool ManageTtsServer { get; set; } = true;
+
+    /// <summary>true = アプリ終了時に（アプリが起動した）サーバーも停止する。</summary>
+    public bool StopServerOnExit { get; set; } = true;
+
+    /// <summary>true = モード切替時に他モードのサーバー（外部起動含む）を停止してVRAMを解放する。</summary>
+    public bool StopForeignServerOnSwitch { get; set; } = true;
+
+    /// <summary>サーバー読み込み待ちの上限秒数。</summary>
+    public int ServerLoadTimeoutSec { get; set; } = 300;
+
+    /// <summary>Irodori-TTS-Server フォルダ。空 = exe フォルダから親を辿って自動検出。</summary>
+    public string ServerDir { get; set; } = "";
+
+    /// <summary>サーバー用Python。空 = ServerDir\.venv\Scripts\python.exe、無ければ uv。</summary>
+    public string ServerPython { get; set; } = "";
+
+    /// <summary>高品質モードのチェックポイント（RF）。</summary>
+    public string QualityCheckpoint { get; set; } = "Aratako/Irodori-TTS-v5-Small";
+
+    /// <summary>高速モードのチェックポイント（MeanFlow）。</summary>
+    public string FastCheckpoint { get; set; } = "Aratako/Irodori-TTS-v5-Small-MF";
+
+    /// <summary>高品質モードの計算精度。</summary>
+    public string QualityPrecision { get; set; } = "fp32";
+
+    /// <summary>高速モードの計算精度（VRAM節約のため既定bf16）。</summary>
+    public string FastPrecision { get; set; } = "bf16";
+
+    /// <summary>棒読みちゃんデフォルト読上げ速度（50〜300、100=標準）。</summary>
+    public int DefaultSpeed { get; set; } = 100;
+
+    /// <summary>デフォルト音量（0〜100）。</summary>
+    public int DefaultVolume { get; set; } = 100;
+
+    /// <summary>声色プロファイル一覧。TCP の声質 1..N が この順に対応（0 = 既定）。</summary>
+    public List<VoiceProfile> Voices { get; set; } = new();
+
+    /// <summary>最後に選択された声色コンボのインデックス（起動時に復元）。0 = 既定。</summary>
+    public int LastVoiceIndex { get; set; } = 0;
+
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        WriteIndented = true,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+
+    public static string SettingsPath =>
+        Path.Combine(AppContext.BaseDirectory, "settings.json");
+
+    public static AppSettings Load()
+    {
+        try
+        {
+            if (File.Exists(SettingsPath))
+            {
+                var json = File.ReadAllText(SettingsPath);
+                var s = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions);
+                if (s != null) return s;
+            }
+        }
+        catch
+        {
+            // 壊れた設定は既定値で上書きされる
+        }
+        var def = CreateDefault();
+        def.Save();
+        return def;
+    }
+
+    public void Save()
+    {
+        File.WriteAllText(SettingsPath, JsonSerializer.Serialize(this, JsonOptions));
+    }
+
+    /// <summary>現在のモードに対応するサーバー URL。</summary>
+    public string ResolveServerUrl() =>
+        UseCpuMode ? CpuServerUrl : UseFastMode ? FastServerUrl : QualityServerUrl;
+
+    /// <summary>声色を解決する。TCP 声質: 0=既定、1..N=Voices の N 番目、N 超は既定に丸める。</summary>
+    public VoiceProfile? ResolveVoice(int voiceIndex)
+    {
+        if (Voices.Count == 0) return null;
+        if (voiceIndex <= 0) return Voices[0];
+        if (voiceIndex > Voices.Count) return Voices[0];
+        return Voices[voiceIndex - 1];
+    }
+
+    private static AppSettings CreateDefault()
+    {
+        var s = new AppSettings();
+        s.Voices.Add(new VoiceProfile
+        {
+            Name = "既定（穏やかな女性）",
+            VoiceId = "none",
+            VoiceCaption = "温かみのある、穏やかで聞きやすい女性の声。",
+            StyleCaption = "丁寧で穏やかな話し方。一定のペースで、明瞭に語る。",
+        });
+        s.Voices.Add(new VoiceProfile
+        {
+            Name = "ナレーション（男性）",
+            VoiceId = "none",
+            VoiceCaption = "温かみのある響きと、滑らかで澄んだ低めの音域を持つ大人の男性の声。",
+            StyleCaption = "落ち着いた丁寧な話し方。一定のペースで、明瞭に語る。",
+        });
+        return s;
+    }
+}
+
+/// <summary>読み上げ1件分のパラメータ（棒読みちゃん TCP/HTTP フィールド対応）。</summary>
+public class TalkItem
+{
+    public string Text { get; set; } = "";
+
+    /// <summary>棒読みちゃん速度（50〜300）。-1 は設定値。</summary>
+    public int Speed { get; set; } = -1;
+
+    /// <summary>棒読みちゃん音程（50〜200）。Irodori-TTS には音程制御なし→無視。</summary>
+    public int Pitch { get; set; } = -1;
+
+    /// <summary>音量（0〜100）。-1 は設定値。</summary>
+    public int Volume { get; set; } = -1;
+
+    /// <summary>声質（0=既定、1..N=プロファイル、10001+=SAPI5相当→既定にフォールバック）。</summary>
+    public int VoiceIndex { get; set; } = 0;
+
+    /// <summary>受信経路の表示用ラベル（TCP/HTTP/UI）。</summary>
+    public string Source { get; set; } = "";
+
+    /// <summary>
+    /// プレビュー用: 設定一覧（Voices）経由で解決せず、このスナップショットを直接使う。
+    /// 通常経路（TCP/HTTP/UI）では null。
+    /// </summary>
+    public VoiceProfile? DirectProfile { get; set; }
+}

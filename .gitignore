@@ -1,0 +1,23 @@
+# ビルド成果物
+app/bin/
+app/obj/
+
+# サーバーの実行時データ（リポジトリには含めない）
+server/.venv/
+server/*.log
+server/voices/*
+!server/voices/.gitkeep
+__pycache__/
+*.egg-info/
+
+# OS / IDE
+.vs/
+*.user
+Thumbs.db
+.DS_Store
+
+# プロジェクトルートのテスト痕跡・Windows予約名（実行ファイル成果物ではない）
+/nul
+/*.wav
+/req*.json
+/*.time
