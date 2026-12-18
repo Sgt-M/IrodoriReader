@@ -220,7 +220,8 @@ public sealed class SpeechEngine : IDisposable
                     // steps 表示: worker = 実際に送信した値（v5=QualityNumSteps / PDD4=送信なし / MF=item 値）
                     var stepsShown = useWorker ? CpuWorker!.LastStepsSent : item.NumSteps;
                     var stepsInfo = stepsShown > 0 ? $"、steps={stepsShown}" : "";
-                    _log($"読み上げ完了: {chunks} チャンク、初発話 {firstChunkMs} ms、speed={item.Speed / 100.0:F2}x{stepsInfo}{seedInfo}");
+                    var voiceInfo = voice is null ? "" : $"、声色「{voice.Name}」(id={voice.VoiceId})";
+                    _log($"読み上げ完了: {chunks} チャンク{voiceInfo}、初発話 {firstChunkMs} ms、speed={item.Speed / 100.0:F2}x{stepsInfo}{seedInfo}");
                     ItemFinished?.Invoke(item, chunks);
                 }
                 catch (OperationCanceledException) { /* skip/stop */ }

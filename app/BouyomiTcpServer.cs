@@ -97,7 +97,7 @@ public sealed class BouyomiTcpServer : IDisposable
                     if (length > 0 && !await ReadExactAsync(stream, payload, length, ct)) break;
 
                     var text = DecodeText(payload, encoding);
-                    _log($"TCP 受信 [{ip}] cmd=0x{command:X4} len={length} text={Truncate(text)}");
+                    _log($"TCP 受信 [{ip}] cmd=0x{command:X4} voice={voice} len={length} text={Truncate(text)}");
 
                     switch (command)
                     {
