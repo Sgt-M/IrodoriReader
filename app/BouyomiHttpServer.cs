@@ -86,16 +86,19 @@ public sealed class BouyomiHttpServer : IDisposable
                         await RespondAsync(ctx, 400, "text parameter required");
                         break;
                     }
+                    var reqVoice = IntParam(query, "voice", 0);
+                    var effectiveVoice = _settings.IgnoreRemoteVoiceParam ? _settings.LastVoiceIndex : reqVoice;
                     var item = new TalkItem
                     {
                         Text = text,
                         Speed = IntParam(query, "speed", -1),
                         Pitch = IntParam(query, "pitch", -1),
                         Volume = IntParam(query, "volume", -1),
-                        VoiceIndex = IntParam(query, "voice", 0),
+                        VoiceIndex = effectiveVoice,
                         Source = "HTTP",
                     };
-                    _log($"HTTP 受信 text={Truncate(text)}");
+                    var voiceNote = _settings.IgnoreRemoteVoiceParam ? $"→{effectiveVoice}(メイン画面の声色)" : "";
+                    _log($"HTTP 受信 voice={reqVoice}{voiceNote} text={Truncate(text)}");
                     _engine.Enqueue(item);
                     await RespondAsync(ctx, 200, "ok");
                     break;

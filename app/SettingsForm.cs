@@ -19,6 +19,7 @@ public class SettingsForm : Form
     private CheckBox _chkStopOnExit = null!;
     private CheckBox _chkStopForeign = null!;
     private CheckBox _chkCloseButtonExits = null!;
+    private CheckBox _chkRemoteVoiceUseUi = null!;
     private TextBox _txtServerDir = null!;
     private ComboBox _cmbCpuBackend = null!;
     private ComboBox _cmbCpuModel = null!;
@@ -36,7 +37,7 @@ public class SettingsForm : Form
         MaximizeBox = false;
         MinimizeBox = false;
         StartPosition = FormStartPosition.CenterParent;
-        ClientSize = new Size(660, 925);
+        ClientSize = new Size(660, 956);
         Font = new Font("Meiryo UI", 9F);
         BuildUi();
         LoadValues();
@@ -156,23 +157,24 @@ public class SettingsForm : Form
         {
             Text = "サーバー管理（VRAM節約: 選択モードのサーバーのみ起動）",
             Dock = DockStyle.Top,
-            Height = 183,
+            Height = 214,
             Padding = new Padding(10, 4, 10, 4),
         };
         var srvGrid = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
             ColumnCount = 2,
-            RowCount = 5,
+            RowCount = 6,
         };
         srvGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         srvGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 360));
-        for (var i = 0; i < 5; i++) srvGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 31));
+        for (var i = 0; i < 6; i++) srvGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 31));
 
         _chkManageServer = new CheckBox { Text = "TTSサーバーを自動起動／停止する", AutoSize = true };
         _chkStopOnExit = new CheckBox { Text = "アプリ終了時にサーバーも停止する", AutoSize = true };
         _chkStopForeign = new CheckBox { Text = "モード切替時に他モードのサーバーも停止する（外部起動含む）", AutoSize = true };
         _chkCloseButtonExits = new CheckBox { Text = "ウィンドウの✕ボタンでアプリを終了する（トレイ最小化しない）", AutoSize = true };
+        _chkRemoteVoiceUseUi = new CheckBox { Text = "TCP/HTTP読み上げはメイン画面の選択声色を使用（送信側声質指定を無視）", AutoSize = true };
         _txtServerDir = new TextBox { Width = 360 };
 
         srvGrid.Controls.Add(_chkManageServer, 0, 0);
@@ -183,16 +185,18 @@ public class SettingsForm : Form
         srvGrid.SetColumnSpan(_chkStopForeign, 2);
         srvGrid.Controls.Add(_chkCloseButtonExits, 0, 3);
         srvGrid.SetColumnSpan(_chkCloseButtonExits, 2);
+        srvGrid.Controls.Add(_chkRemoteVoiceUseUi, 0, 4);
+        srvGrid.SetColumnSpan(_chkRemoteVoiceUseUi, 2);
         srvGrid.Controls.Add(new Label
         {
             Text = "サーバーフォルダ（空 = 自動検出）",
             AutoSize = true,
             Anchor = AnchorStyles.Left,
             Margin = new Padding(3, 6, 3, 3),
-        }, 0, 4);
+        }, 0, 5);
         _txtServerDir.Margin = new Padding(3, 3, 3, 3);
         _txtServerDir.Anchor = AnchorStyles.Left;
-        srvGrid.Controls.Add(_txtServerDir, 1, 4);
+        srvGrid.Controls.Add(_txtServerDir, 1, 5);
         serverGroup.Controls.Add(srvGrid);
 
         // ── 中央: CPU モード（バックエンド選択・irodori-cpu worker / PyTorch サーバー） ──
@@ -296,6 +300,7 @@ public class SettingsForm : Form
         _chkStopOnExit.Checked = _settings.StopServerOnExit;
         _chkStopForeign.Checked = _settings.StopForeignServerOnSwitch;
         _chkCloseButtonExits.Checked = _settings.CloseButtonExits;
+        _chkRemoteVoiceUseUi.Checked = _settings.IgnoreRemoteVoiceParam;
         _txtServerDir.Text = _settings.ServerDir;
         _cmbCpuBackend.SelectedIndex = _settings.CpuBackend == "pytorch" ? 1 : 0;
         _cmbCpuModel.SelectedIndex = _settings.CpuWorkerModel switch { "v5" => 1, "pdd4" => 2, _ => 0 };
@@ -401,6 +406,7 @@ public class SettingsForm : Form
         _settings.StopServerOnExit = _chkStopOnExit.Checked;
         _settings.StopForeignServerOnSwitch = _chkStopForeign.Checked;
         _settings.CloseButtonExits = _chkCloseButtonExits.Checked;
+        _settings.IgnoreRemoteVoiceParam = _chkRemoteVoiceUseUi.Checked;
         _settings.ServerDir = _txtServerDir.Text.Trim();
         _settings.CpuBackend = _cmbCpuBackend.SelectedIndex == 1 ? "pytorch" : "worker";
         _settings.CpuWorkerModel = _cmbCpuModel.SelectedIndex switch { 1 => "v5", 2 => "pdd4", _ => "mf" };

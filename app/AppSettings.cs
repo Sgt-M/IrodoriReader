@@ -130,6 +130,10 @@ public class AppSettings
     /// false（既定）= トレイ最小化（完全終了はトレイ右クリック→［終了］または /exit）。</summary>
     public bool CloseButtonExits { get; set; } = false;
 
+    /// <summary>true（既定）= TCP/HTTP 読み上げはクライアント（送信側）の声質指定を無視し、
+    /// メイン画面で選択中の声色を使用する。false = 声質 1..N を Voices から解決（棒読みちゃん互換）。</summary>
+    public bool IgnoreRemoteVoiceParam { get; set; } = true;
+
     /// <summary>声色プロファイル一覧。TCP の声質 1..N が この順に対応（0 = 既定）。</summary>
     public List<VoiceProfile> Voices { get; set; } = new();
 

@@ -97,7 +97,10 @@ public sealed class BouyomiTcpServer : IDisposable
                     if (length > 0 && !await ReadExactAsync(stream, payload, length, ct)) break;
 
                     var text = DecodeText(payload, encoding);
-                    _log($"TCP 受信 [{ip}] cmd=0x{command:X4} voice={voice} len={length} text={Truncate(text)}");
+                    // オプション（既定ON）: クライアント声質を無視→メイン画面選択声色を使用
+                    var effectiveVoice = _settings.IgnoreRemoteVoiceParam ? _settings.LastVoiceIndex : voice;
+                    var voiceNote = _settings.IgnoreRemoteVoiceParam ? $"→{effectiveVoice}(メイン画面の声色)" : "";
+                    _log($"TCP 受信 [{ip}] cmd=0x{command:X4} voice={voice}{voiceNote} len={length} text={Truncate(text)}");
 
                     switch (command)
                     {
@@ -108,7 +111,7 @@ public sealed class BouyomiTcpServer : IDisposable
                                 Speed = speed,
                                 Pitch = pitch,
                                 Volume = volume,
-                                VoiceIndex = voice,
+                                VoiceIndex = effectiveVoice,
                                 Source = "TCP",
                             });
                             break;
