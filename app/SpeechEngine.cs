@@ -19,6 +19,9 @@ public sealed class SpeechEngine : IDisposable
     private readonly AppSettings _settings;
     private readonly Action<string> _log;
     private readonly IrodoriTtsClient _tts = new();
+
+    /// <summary>CPU モードの worker バックエンド（irodori-cpu・JSONL プロトコル）。null = HTTP サーバー経路のみ。</summary>
+    public IrodoriCpuWorker? CpuWorker { get; set; }
     private readonly Channel<TalkItem> _channel = Channel.CreateUnbounded<TalkItem>();
     private readonly CancellationTokenSource _workerCts = new();
     private readonly Task _workerTask;
@@ -141,8 +144,16 @@ public sealed class SpeechEngine : IDisposable
                     using var itemCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
                     lock (_playLock) { _requestCts = itemCts; }
 
-                    // サーバーが起動/読み込み完了するまで待機（モード切替中はキュー保留）
-                    if (EnsureServerAsync != null)
+                    // CPUモード+workerバックエンド → irodori-cpu worker の起動/準備待ち、
+                    // それ以外 → HTTPサーバーの起動/読み込み完了待ち（モード切替中はキュー保留）
+                    var useWorker = _settings.UseCpuMode && _settings.CpuBackend == "worker" && CpuWorker != null;
+                    if (useWorker)
+                    {
+                        try { await CpuWorker!.EnsureReadyAsync(itemCts.Token); }
+                        catch (OperationCanceledException) { throw; }
+                        catch (Exception e) { _log($"CPU worker 待機失敗: {e.Message}"); }
+                    }
+                    else if (EnsureServerAsync != null)
                     {
                         try { await EnsureServerAsync(itemCts.Token); }
                         catch (OperationCanceledException) { throw; }
@@ -171,7 +182,10 @@ public sealed class SpeechEngine : IDisposable
                     var meanFlow = _settings.UseFastMode || _settings.UseCpuMode;
                     var hasReference = !string.IsNullOrWhiteSpace(voice?.VoiceId)
                         && !voice.VoiceId.Equals("none", StringComparison.OrdinalIgnoreCase);
-                    var allowVoiceCaption = !meanFlow && !hasReference;
+                    // worker+v5/PDD4 は voice_caption 対応（BuildRequest が voice=none 時に送信）→ 警告対象外。
+                    // worker+MF は非対応 → 警告対象（HTTP 経路の meanFlow 除外と同じ扱い）
+                    var allowVoiceCaption = (useWorker && IrodoriCpuWorker.ModelKind(_settings) != "mf")
+                        || (!meanFlow && !hasReference);
                     if (!allowVoiceCaption && !string.IsNullOrWhiteSpace(voice?.VoiceCaption)
                         && WarnedVoiceCaptions.Add(voice!.Name))
                     {
@@ -189,7 +203,11 @@ public sealed class SpeechEngine : IDisposable
                     var chunks = 0;
                     var firstChunkMs = -1L;
 
-                    await foreach (var wav in _tts.StreamAsync(serverUrl, item, voice, allowVoiceCaption, itemCts.Token))
+                    // バックエンド選択: CPU+worker = irodori-cpu（WAVラップ済みチャンク）/ それ以外 = HTTPサーバー（SSE）
+                    IAsyncEnumerable<byte[]> source = useWorker
+                        ? CpuWorker!.StreamAsync(item, voice, itemCts.Token)
+                        : _tts.StreamAsync(serverUrl, item, voice, allowVoiceCaption, itemCts.Token);
+                    await foreach (var wav in source)
                     {
                         if (Volatile.Read(ref _generation) != gen) break; // スキップ済み
                         var pcm = WavToPcm16(wav, volumeFactor);
@@ -197,8 +215,11 @@ public sealed class SpeechEngine : IDisposable
                         _provider.Enqueue(gen, pcm);
                         chunks++;
                     }
-                    var seedInfo = _tts.LastSeed is long usedSeed ? $"、seed={usedSeed}" : "";
-                    var stepsInfo = item.NumSteps > 0 ? $"、steps={item.NumSteps}" : "";
+                    var lastSeed = useWorker ? CpuWorker!.LastSeed : _tts.LastSeed;
+                    var seedInfo = lastSeed is long usedSeed ? $"、seed={usedSeed}" : "";
+                    // steps 表示: worker = 実際に送信した値（v5=QualityNumSteps / PDD4=送信なし / MF=item 値）
+                    var stepsShown = useWorker ? CpuWorker!.LastStepsSent : item.NumSteps;
+                    var stepsInfo = stepsShown > 0 ? $"、steps={stepsShown}" : "";
                     _log($"読み上げ完了: {chunks} チャンク、初発話 {firstChunkMs} ms、speed={item.Speed / 100.0:F2}x{stepsInfo}{seedInfo}");
                     ItemFinished?.Invoke(item, chunks);
                 }

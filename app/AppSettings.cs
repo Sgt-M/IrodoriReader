@@ -81,6 +81,34 @@ public class AppSettings
     /// <summary>高品質モードの計算精度。</summary>
     public string QualityPrecision { get; set; } = "fp32";
 
+    /// <summary>true = 高品質モードで公式 INT8 量子化版（Aratako/Irodori-TTS-v5-Small-Quantized/int8-weight-only・bf16計算）を使用。
+    /// 実測 (RTX 5080): VRAM ピーク -49% (6652→3405 MiB) / 初発話 +20% / 品質差は僅少。
+    /// 切替時はサーバー再起動（TtsServerManager がチェックポイント変化を検出）。初回のみ ~1.4GB を DL。
+    /// 高品質モードのみ意味あり（高速/CPU は MeanFlow で公式量子化なし→UI グレーアウト）。</summary>
+    public bool UseInt8Quality { get; set; } = false;
+
+    /// <summary>CPU モードのバックエンド: "worker" = irodori-cpu（C++ ネイティブ・JSONL worker プロセス・既定/推奨）、
+    /// "pytorch" = 従来 irodori_openai_tts HTTP サーバー（ポート8090・互換用）。
+    /// 変更時は CPU バックエンド再起動（CPU モード選択中）。</summary>
+    public string CpuBackend { get; set; } = "worker";
+
+    /// <summary>irodori-cpu の計算精度: "f32"（検証済・推奨）または "int8"（約2倍速・AVX-VNNI）。
+    /// int8/bf16 は MinGW 丸めで glibc ビルドと波形が「別テイク」級に異なる（CER ほぼ同一・SNR 140dB 級）。</summary>
+    public string CpuWorkerPrecision { get; set; } = "f32";
+
+    /// <summary>irodori-cpu worker の計算スレッド数。既定 8（実測値）。上流既定は物理コア数だが
+    /// 「少なくすると速くなる」実働あり — 実測で調整。</summary>
+    public int CpuWorkerThreads { get; set; } = 8;
+
+    /// <summary>irodori-cpu モデル選択: "mf" = MeanFlow v5（既定・標準）、"v5" = RF v5（高品質・voice_caption/steps対応）、
+    /// "pdd4" = PDD4（4ステップ固定・最速・steps非受付）。名前で指定し %LOCALAPPDATA%\IrodoriReader\models\ にキャッシュ
+    /// （初回は exe が curl で自動DL・SHA-256検証済・レジューム対応）。</summary>
+    public string CpuWorkerModel { get; set; } = "mf";
+
+    /// <summary>irodori-cpu.exe のパス（同フォルダに MinGW ランタイム DLL: libgcc_s_seh-1.dll / libstdc++-6.dll が必要）。
+    /// 空 = exe 隣の irodori-cpu\irodori-cpu.exe。</summary>
+    public string CpuWorkerExePath { get; set; } = "";
+
     /// <summary>高品質モード（RF）のサンプリングステップ数。0 = サーバー既定（40ステップ）。
     /// 小さいほど速く低品質。UI選択値: 8/12/16/20。</summary>
     public int QualityNumSteps { get; set; } = 0;

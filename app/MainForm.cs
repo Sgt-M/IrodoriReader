@@ -7,6 +7,7 @@ public class MainForm : Form
     private readonly BouyomiTcpServer _tcp;
     private readonly BouyomiHttpServer _http;
     private readonly TtsServerManager? _serverManager;
+    private readonly IrodoriCpuWorker? _cpuWorker;
 
     private NotifyIcon _tray = null!;
     private ToolStripMenuItem _trayPauseResume = null!;
@@ -15,6 +16,7 @@ public class MainForm : Form
     private ComboBox _cmbVoice = null!;
     private ComboBox _cmbSteps = null!;
     private Label _lblSteps = null!;
+    private CheckBox _chkInt8 = null!;
     private RadioButton _rbFast = null!;
     private RadioButton _rbCpu = null!;
     private RadioButton _rbQuality = null!;
@@ -25,13 +27,14 @@ public class MainForm : Form
     private Label _lblVolumeVal = null!;
     private bool _reallyExit;
 
-    public MainForm(AppSettings settings, SpeechEngine engine, BouyomiTcpServer tcp, BouyomiHttpServer http, TtsServerManager? serverManager)
+    public MainForm(AppSettings settings, SpeechEngine engine, BouyomiTcpServer tcp, BouyomiHttpServer http, TtsServerManager? serverManager, IrodoriCpuWorker? cpuWorker = null)
     {
         _settings = settings;
         _engine = engine;
         _tcp = tcp;
         _http = http;
         _serverManager = serverManager;
+        _cpuWorker = cpuWorker;
         BuildUi();
         WireEvents();
     }
@@ -118,19 +121,37 @@ public class MainForm : Form
         _cmbSteps.SelectedIndexChanged += (_, _) =>
         {
             if (_suppressStepsEvent) return;
-            if (_rbFast.Checked || _rbCpu.Checked)
+            switch (StepsProfile())
             {
-                var v = _cmbSteps.SelectedIndex switch { 1 => 2, 2 => 8, 3 => 16, _ => 0 };
-                if (_settings.FastNumSteps != v) { _settings.FastNumSteps = v; _settings.Save(); }
-            }
-            else
-            {
-                var v = _cmbSteps.SelectedIndex switch { 1 => 8, 2 => 12, 3 => 16, 4 => 20, _ => 0 };
-                if (_settings.QualityNumSteps != v) { _settings.QualityNumSteps = v; _settings.Save(); }
+                case "rf":
+                    var vr = _cmbSteps.SelectedIndex switch { 1 => 8, 2 => 12, 3 => 16, 4 => 20, _ => 0 };
+                    if (_settings.QualityNumSteps != vr) { _settings.QualityNumSteps = vr; _settings.Save(); }
+                    break;
+                case "mf":
+                    var vm = _cmbSteps.SelectedIndex switch { 1 => 2, 2 => 8, 3 => 16, _ => 0 };
+                    if (_settings.FastNumSteps != vm) { _settings.FastNumSteps = vm; _settings.Save(); }
+                    break;
+                // fixed (PDD4): 調整不可（コンボ無効済み）
             }
         };
         new ToolTip().SetToolTip(_cmbSteps,
             "サンプリングステップ数。\n既定 = モデルの既定ステップ数（高品質: RF 40 / 高速・CPU: MeanFlow 4）。\n小さいほど速く低品質、大きいほど高品質で減速します。\n実測 (RTX 5080): 高品質20≒40の1.5倍速、高速2≒4の1.1倍速。");
+
+        // INT8 量子化切替（高品質モードのみ意味あり・高速/CPU ではグレーアウト）。
+        // 切替は settings 保存＋サーバー再起動（TtsServerManager がチェックポイント変化を検出）で即反映。
+        _chkInt8 = new CheckBox
+        {
+            Text = "INT8 量子化（VRAM削減）",
+            AutoSize = true,
+            Location = new Point(8, 72),
+            Checked = _settings.UseInt8Quality,
+        };
+        _chkInt8.CheckedChanged += (_, _) => ApplyInt8Toggle();
+        new ToolTip().SetToolTip(_chkInt8,
+            "高品質モード: 公式 INT8 量子化版（int8-weight-only・bf16計算）と従来 FP32 を切り替えます。\n" +
+            "INT8 = VRAM ピーク -49%（実測 6652→3405 MiB）/ 初発話 約+20% / 品質差は僅少。\n" +
+            "チェックの切替でサーバーを再起動します。初回のみ Hugging Face から ~1.4GB をダウンロードします。\n" +
+            "高品質モードでのみ意味があります（高速/CPU はグレーアウト）。");
 
         _rbQuality = new RadioButton { Text = "高品質 (RF40)", Location = new Point(272, 11), AutoSize = true, Checked = !_settings.UseFastMode && !_settings.UseCpuMode };
         _rbFast = new RadioButton { Text = "高速 (MeanFlow4)", Location = new Point(272, 37), AutoSize = true, Checked = _settings.UseFastMode && !_settings.UseCpuMode };
@@ -158,6 +179,7 @@ public class MainForm : Form
         bottomPanel.Controls.Add(_cmbVoice);
         bottomPanel.Controls.Add(_lblSteps);
         bottomPanel.Controls.Add(_cmbSteps);
+        bottomPanel.Controls.Add(_chkInt8);
         bottomPanel.Controls.Add(_rbQuality);
         bottomPanel.Controls.Add(_rbFast);
         bottomPanel.Controls.Add(_rbCpu);
@@ -165,6 +187,7 @@ public class MainForm : Form
         bottomPanel.Controls.Add(btnDict);
         bottomPanel.Controls.Add(_lblStatus);
         UpdateStepsCombo();
+        UpdateInt8Enabled();
 
         // 下（クイック設定の上）: 速度・音量スライダー — 読み上げ既定値に即反映
         var sliderPanel = new TableLayoutPanel
@@ -348,25 +371,63 @@ public class MainForm : Form
 
     private bool _suppressStepsEvent;
 
-    /// <summary>ステップ数コンボを現モード向けに再構築し選択を同期する。
-    /// 高品質(RF)=既定(40)/8/12/16/20、高速・CPU(MeanFlow)=既定(4)/2/8/16。</summary>
+    /// <summary>現モード＋worker モデルのステップ数プロファイル: "rf"（QualityNumSteps）/ "mf"（FastNumSteps）/ "fixed"（PDD4 固定4ステップ・調整不可）。</summary>
+    private string StepsProfile()
+    {
+        if (_rbFast != null && _rbFast.Checked) return "mf";
+        if (_rbCpu == null || !_rbCpu.Checked) return "rf"; // 高品質
+        // CPU モード: worker バックエンド＋v5 モデル = RF ステップ / PDD4 = 固定 / それ以外（MF・PyTorch バックエンド）= MeanFlow ステップ
+        if (_settings.CpuBackend != "worker" || _cpuWorker == null) return "mf";
+        return _settings.CpuWorkerModel switch { "v5" => "rf", "pdd4" => "fixed", _ => "mf" };
+    }
+
+    /// <summary>ステップ数コンボを現モード＋worker モデル向けに再構築し選択を同期する。
+    /// RF（高品質・worker v5）=既定(40)/8/12/16/20、MeanFlow（高速・CPU MF/PyTorch）=既定(4)/2/8/16、PDD4=固定(4)・無効。</summary>
     private void UpdateStepsCombo()
     {
         if (_cmbSteps == null || _lblSteps == null || _rbFast == null || _rbCpu == null) return;
-        var meanFlow = _rbFast.Checked || _rbCpu.Checked;
         _suppressStepsEvent = true;
         _cmbSteps.Items.Clear();
-        if (meanFlow)
+        switch (StepsProfile())
         {
-            _cmbSteps.Items.AddRange(new object[] { "既定 (4)", "2", "8", "16" });
-            _cmbSteps.SelectedIndex = _settings.FastNumSteps switch { 2 => 1, 8 => 2, 16 => 3, _ => 0 };
-        }
-        else
-        {
-            _cmbSteps.Items.AddRange(new object[] { "既定 (40)", "8", "12", "16", "20" });
-            _cmbSteps.SelectedIndex = _settings.QualityNumSteps switch { 8 => 1, 12 => 2, 16 => 3, 20 => 4, _ => 0 };
+            case "fixed": // PDD4 = 4ステップ固定（steps 非受付）
+                _cmbSteps.Items.Add("固定 (4 ステップ)");
+                _cmbSteps.SelectedIndex = 0;
+                _cmbSteps.Enabled = false;
+                break;
+            case "rf":
+                _cmbSteps.Items.AddRange(new object[] { "既定 (40)", "8", "12", "16", "20" });
+                _cmbSteps.SelectedIndex = _settings.QualityNumSteps switch { 8 => 1, 12 => 2, 16 => 3, 20 => 4, _ => 0 };
+                _cmbSteps.Enabled = true;
+                break;
+            default: // mf
+                _cmbSteps.Items.AddRange(new object[] { "既定 (4)", "2", "8", "16" });
+                _cmbSteps.SelectedIndex = _settings.FastNumSteps switch { 2 => 1, 8 => 2, 16 => 3, _ => 0 };
+                _cmbSteps.Enabled = true;
+                break;
         }
         _suppressStepsEvent = false;
+    }
+
+    /// <summary>INT8 チェックボックスの適用: 設定保存＋高品質モード選択中はサーバーを再起動する。</summary>
+    private void ApplyInt8Toggle()
+    {
+        if (_chkInt8 == null || _settings.UseInt8Quality == _chkInt8.Checked) return;
+        _settings.UseInt8Quality = _chkInt8.Checked;
+        _settings.Save();
+        AppLog.Write(_chkInt8.Checked
+            ? "高品質モード: INT8 量子化版（int8-weight-only・bf16計算）に切替 — サーバーを再起動します..."
+            : "高品質モード: 従来 FP32 に切替 — サーバーを再起動します...");
+        // 高品質モード選択時のみ再起動（高速/CPU は無影響・チェックはグレーアウト済み）
+        if (!_rbFast.Checked && !_rbCpu.Checked)
+            _ = SwitchServerAsync(false);
+    }
+
+    /// <summary>INT8 切替は高品質モードのみ意味を持つ（高速/CPU = MeanFlow は公式量子化なし）。</summary>
+    private void UpdateInt8Enabled()
+    {
+        if (_chkInt8 == null || _rbFast == null || _rbCpu == null) return;
+        _chkInt8.Enabled = !_rbFast.Checked && !_rbCpu.Checked;
     }
 
     private void ApplyMode()
@@ -374,34 +435,39 @@ public class MainForm : Form
         var cpu = _rbCpu.Checked;
         var fast = _rbFast.Checked;
         UpdateStepsCombo();
+        UpdateInt8Enabled();
         if (_settings.UseCpuMode == cpu && _settings.UseFastMode == fast) return;
         _settings.UseCpuMode = cpu;
         _settings.UseFastMode = fast;
         _settings.Save();
         AppLog.Write(cpu
-            ? "モード: CPU (MeanFlow fp32・CPU処理・VRAM使用ゼロ)"
+            ? _settings.CpuBackend == "worker"
+                ? $"モード: CPU (irodori-cpu worker・{_settings.CpuWorkerPrecision}・VRAM使用ゼロ)"
+                : "モード: CPU (MeanFlow fp32・CPU処理・VRAM使用ゼロ)"
             : fast ? "モード: 高速 (MeanFlow 4ステップ)" : "モード: 高品質 (RF 40ステップ)");
         _ = SwitchServerAsync(fast);
     }
 
     /// <summary>
-    /// 指定モードのサーバーを確保する。自動管理が有効なら起動/読み込み待ちを行い、
-    /// 無効なら単にステータスを更新する。VRAM節約のため他モードのサーバーは停止される。
+    /// 指定モードのバックエンドを確保する。CPU+worker バックエンド = irodori-cpu worker を起動
+    /// （HTTPサーバーは TtsServerManager 側のガードで停止）、それ以外 = HTTPサーバー。
+    /// VRAM節約のため他モードのサーバーは停止される。
     /// </summary>
     private async System.Threading.Tasks.Task SwitchServerAsync(bool fast)
     {
-        if (_serverManager == null)
-        {
-            await RefreshServerStatusAsync();
-            return;
-        }
+        var cpuWorker = _settings.UseCpuMode && _settings.CpuBackend == "worker" && _cpuWorker != null;
         try
         {
-            await _serverManager.EnsureRunningAsync(fast);
+            if (cpuWorker)
+                await _cpuWorker!.EnsureReadyAsync();
+            else if (_cpuWorker != null)
+                await _cpuWorker.StopAsync();
+            if (_serverManager != null)
+                await _serverManager.EnsureRunningAsync(fast);
         }
         catch (System.Exception e)
         {
-            AppLog.Write($"サーバー確保失敗: {e.Message}");
+            AppLog.Write($"バックエンド確保失敗: {e.Message}");
         }
         await RefreshServerStatusAsync();
     }
@@ -414,7 +480,8 @@ public class MainForm : Form
 
     private void OpenSettings()
     {
-        var (modeBeforeFast, modeBeforeCpu) = (_settings.UseFastMode, _settings.UseCpuMode);
+        var (modeBeforeFast, modeBeforeCpu, backendBefore, modelBefore, precBefore, threadsBefore) =
+            (_settings.UseFastMode, _settings.UseCpuMode, _settings.CpuBackend, _settings.CpuWorkerModel, _settings.CpuWorkerPrecision, _settings.CpuWorkerThreads);
         using var dlg = new SettingsForm(_settings, _engine);
         if (dlg.ShowDialog(this) == DialogResult.OK)
         {
@@ -432,8 +499,12 @@ public class MainForm : Form
             _lblSpeedVal.Text = _trkSpeed.Value.ToString();
             _trkVolume.Value = Math.Clamp(_settings.DefaultVolume, _trkVolume.Minimum, _trkVolume.Maximum);
             _lblVolumeVal.Text = _trkVolume.Value.ToString();
+            UpdateStepsCombo(); // モード/worker モデルに合わせてステップ数コンボを再構築（v5 RF→RF選択肢、PDD4→固定/無効）
             AppLog.Write("設定を保存しました");
-            if (_settings.UseFastMode != modeBeforeFast || _settings.UseCpuMode != modeBeforeCpu)
+            if (_settings.UseFastMode != modeBeforeFast || _settings.UseCpuMode != modeBeforeCpu
+                || (_settings.UseCpuMode && (_settings.CpuBackend != backendBefore
+                    || _settings.CpuWorkerModel != modelBefore || _settings.CpuWorkerPrecision != precBefore
+                    || _settings.CpuWorkerThreads != threadsBefore)))
                 _ = SwitchServerAsync(_settings.UseFastMode);
             else
                 _ = RefreshServerStatusAsync();
@@ -447,7 +518,10 @@ public class MainForm : Form
             using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(3) };
             var qualityTask = CheckAsync(http, _settings.QualityServerUrl);
             var fastTask = CheckAsync(http, _settings.FastServerUrl);
-            var cpuTask = CheckAsync(http, _settings.CpuServerUrl);
+            // CPU バックエンド = worker なら 8090 の /health の代わりに worker の状態を表示する
+            var cpuTask = _settings.CpuBackend == "worker" && _cpuWorker != null
+                ? System.Threading.Tasks.Task.FromResult(_cpuWorker.StatusText)
+                : CheckAsync(http, _settings.CpuServerUrl);
             await System.Threading.Tasks.Task.WhenAll(qualityTask, fastTask, cpuTask);
             OnUiSafe(() =>
             {

@@ -74,6 +74,25 @@ IrodoriReader/
 - ステップ数: モード依存の選択肢 — 高品質(RF): 既定(40)/8/12/16/20、高速・CPU(MeanFlow): 既定(4)/2/8/16。
   小さいほど速く低品質、大きいほど高品質で減速。設定はモード別に永続化。
   実測 (RTX 5080): 高品質20ステップ≒40の1.5倍速（初発話793ms vs 1209ms）、高速2ステップ≒4の1.1倍速
+- INT8 量子化切替（高品質モードのみ・チェックボックス「INT8 量子化（VRAM削減）」）:
+  ON = 公式量子化版 (Aratako/Irodori-TTS-v5-Small-Quantized/int8-weight-only・bf16計算)、OFF = 従来 FP32。
+  切替はサーバー即再起動。初回のみ Hugging Face から ~1.4GB を DL します（以降はキャッシュ）。
+  実測 (RTX 5080・RF40): VRAM ピーク 6652→3405 MiB (-49%)、初発話 1164→1401ms (+20%)、品質差は僅少。
+  高速/CPUモード（MeanFlow）には公式量子化が無いため対象外（グレーアウト）。
+- CPU モードのバックエンド選択（設定ダイアログ「CPU モード」グループ）:
+  **irodori-cpu worker（既定/推奨）** = C++ ネイティブエンジン（JSONL worker プロセス・serve より安定）。
+  実測 (i9-13900KS・4.08秒音声): 合成 ~0.9s (f32) / ~0.44s (int8・AVX-VNNI)・起動 0.5s —
+  対 PyTorch サーバー 1.6s/起動20s。スキップ/停止 = cancel プロトコル映射。
+  PyTorch サーバー（互換）= 従来 irodori_openai_tts（ポート8090）。
+  **モデル選択**（worker バックエンドのみ・catalog 名指定・初回のみ exe 内 curl で自動DL・SHA-256検証・レジューム対応）:
+  - MeanFlow v5（既定・標準）: バランス型。steps=FastNumSteps(2/4/8/16)、voice_caption 非対応
+  - v5 RF（高品質）: RF モデル。steps=QualityNumSteps(8-40)、voice_caption 対応（voice=none 時）。MeanFlow より低速
+  - PDD4（最速）: 4ステップ固定・steps 非受付（送信しない）。voice_caption 対応
+  モデルは %LOCALAPPDATA%\IrodoriReader\models\ にキャッシュ（SPEECH_MODEL_DIR）。計算精度: f32（検証済・推奨）/ int8（約2倍速・別テイク級）。
+  参照音声プロファイルは .voice.gguf へ自動変換して --add-voice 登録 — voice ファイルは codec エンコーダが
+  全モデル共通のため**モデル横断で再利用可**。
+  必要ファイル: irodori-cpu.exe + libgcc_s_seh-1.dll + libstdc++-6.dll（exe 隣の irodori-cpu\ フォルダ、
+  または設定 CpuWorkerExePath）。
 - トレイアイコン右クリック: 開く／ポーズ／再開／スキップ／停止／設定／辞書...／終了
 - ウィンドウを閉じるとトレイに最小化（［終了］で完全終了）
 

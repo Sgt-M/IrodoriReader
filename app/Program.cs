@@ -38,6 +38,10 @@ internal static class Program
             AppLog.Write("TTSサーバー自動管理: 無効（ManageTtsServer=false）。外部サーバーを接続します。");
         }
 
+        // CPU モードの worker バックエンド（irodori-cpu・JSONL プロトコル）。ManageTtsServer に関わらずアプリ管理
+        var cpuWorker = new IrodoriCpuWorker(settings, AppLog.Write);
+        engine.CpuWorker = cpuWorker;
+
         var tcp = new BouyomiTcpServer(settings, engine, AppLog.Write);
         var http = new BouyomiHttpServer(settings, engine, AppLog.Write);
 
@@ -58,7 +62,7 @@ internal static class Program
             AppLog.Write($"HTTP 受付の起動に失敗（ポート {settings.HttpPort}）: {e.Message}");
         }
 
-        var form = new MainForm(settings, engine, tcp, http, serverManager);
+        var form = new MainForm(settings, engine, tcp, http, serverManager, cpuWorker);
         Application.Run(form);
 
         // 終了時: まず engine を Dispose してサーバー待機中ワーカーを中断する
@@ -70,6 +74,9 @@ internal static class Program
             try { serverManager.StopAsync().Wait(TimeSpan.FromSeconds(30)); }
             catch (Exception e) { AppLog.Write($"サーバー停止失敗: {e.Message}"); }
         }
+        // CPU worker 停止（10秒上限。超えても Job Object が回収する）
+        try { cpuWorker.StopAsync().Wait(TimeSpan.FromSeconds(10)); }
+        catch (Exception e) { AppLog.Write($"CPU worker 停止失敗: {e.Message}"); }
 
         tcp.Dispose();
         http.Dispose();

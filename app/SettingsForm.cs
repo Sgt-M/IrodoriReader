@@ -19,6 +19,10 @@ public class SettingsForm : Form
     private CheckBox _chkStopOnExit = null!;
     private CheckBox _chkStopForeign = null!;
     private TextBox _txtServerDir = null!;
+    private ComboBox _cmbCpuBackend = null!;
+    private ComboBox _cmbCpuModel = null!;
+    private ComboBox _cmbCpuPrecision = null!;
+    private NumericUpDown _numCpuThreads = null!;
     private ListBox _lstVoices = null!;
     private int _editingIndex = -1;
 
@@ -31,7 +35,7 @@ public class SettingsForm : Form
         MaximizeBox = false;
         MinimizeBox = false;
         StartPosition = FormStartPosition.CenterParent;
-        ClientSize = new Size(660, 710);
+        ClientSize = new Size(660, 894);
         Font = new Font("Meiryo UI", 9F);
         BuildUi();
         LoadValues();
@@ -187,8 +191,71 @@ public class SettingsForm : Form
         srvGrid.Controls.Add(_txtServerDir, 1, 3);
         serverGroup.Controls.Add(srvGrid);
 
+        // ── 中央: CPU モード（バックエンド選択・irodori-cpu worker / PyTorch サーバー） ──
+        var cpuGroup = new GroupBox
+        {
+            Text = "CPU モード（バックエンド選択）",
+            Dock = DockStyle.Top,
+            Height = 182,
+            Padding = new Padding(10, 4, 10, 4),
+        };
+        var cpuGrid = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 2,
+            RowCount = 5,
+        };
+        cpuGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 210));
+        cpuGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        for (var i = 0; i < 5; i++) cpuGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 31));
+
+        _cmbCpuBackend = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 380 };
+        _cmbCpuBackend.Items.AddRange(new object[] { "irodori-cpu worker（高速・推奨）", "PyTorch サーバー（互換）" });
+        _cmbCpuModel = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 380 };
+        _cmbCpuModel.Items.AddRange(new object[] {
+            "MeanFlow v5（既定・標準）",
+            "v5 RF（高品質・voice_caption対応）",
+            "PDD4（4ステップ固定・最速）" });
+        _cmbCpuPrecision = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 380 };
+        _cmbCpuPrecision.Items.AddRange(new object[] { "f32（検証済・推奨）", "int8（約2倍速・品質差僅少）" });
+        _numCpuThreads = new NumericUpDown { Minimum = 1, Maximum = 64, Value = 8, Width = 80 };
+        _cmbCpuBackend.SelectedIndexChanged += (_, _) =>
+        {
+            _cmbCpuModel.Enabled = _cmbCpuBackend.SelectedIndex == 0;
+            _cmbCpuPrecision.Enabled = _cmbCpuBackend.SelectedIndex == 0;
+            _numCpuThreads.Enabled = _cmbCpuBackend.SelectedIndex == 0;
+        };
+
+        var cpuHint = new Label
+        {
+            Text = "irodori-cpu = C++ ネイティブエンジン（worker プロセス）。モデルは初回のみ自動 DL（~1.6GB/種）。\n変更時は CPU バックエンドを再起動します。スレッド数は少なめが速い場合あり（実測基準 8）。",
+            AutoSize = true,
+            Font = new Font("Meiryo UI", 8F),
+            ForeColor = Color.DimGray,
+            Margin = new Padding(3, 4, 3, 3),
+        };
+        cpuGrid.Controls.Add(new Label { Text = "バックエンド", AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(3, 8, 3, 3) }, 0, 0);
+        _cmbCpuBackend.Margin = new Padding(3, 5, 3, 3);
+        _cmbCpuBackend.Anchor = AnchorStyles.Left;
+        cpuGrid.Controls.Add(_cmbCpuBackend, 1, 0);
+        cpuGrid.Controls.Add(new Label { Text = "モデル（irodori-cpu）", AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(3, 8, 3, 3) }, 0, 1);
+        _cmbCpuModel.Margin = new Padding(3, 5, 3, 3);
+        _cmbCpuModel.Anchor = AnchorStyles.Left;
+        cpuGrid.Controls.Add(_cmbCpuModel, 1, 1);
+        cpuGrid.Controls.Add(new Label { Text = "計算精度（irodori-cpu）", AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(3, 8, 3, 3) }, 0, 2);
+        _cmbCpuPrecision.Margin = new Padding(3, 5, 3, 3);
+        _cmbCpuPrecision.Anchor = AnchorStyles.Left;
+        cpuGrid.Controls.Add(_cmbCpuPrecision, 1, 2);
+        cpuGrid.Controls.Add(new Label { Text = "スレッド数（irodori-cpu）", AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(3, 8, 3, 3) }, 0, 3);
+        _numCpuThreads.Margin = new Padding(3, 5, 3, 3);
+        _numCpuThreads.Anchor = AnchorStyles.Left;
+        cpuGrid.Controls.Add(_numCpuThreads, 1, 3);
+        cpuGrid.Controls.Add(cpuHint, 1, 4);
+        cpuGroup.Controls.Add(cpuGrid);
+
         Controls.Add(voiceGroup);
         Controls.Add(serverGroup);
+        Controls.Add(cpuGroup);
         Controls.Add(serverGrid);
         Controls.Add(okCancel);
         AcceptButton = ok;
@@ -225,6 +292,13 @@ public class SettingsForm : Form
         _chkStopOnExit.Checked = _settings.StopServerOnExit;
         _chkStopForeign.Checked = _settings.StopForeignServerOnSwitch;
         _txtServerDir.Text = _settings.ServerDir;
+        _cmbCpuBackend.SelectedIndex = _settings.CpuBackend == "pytorch" ? 1 : 0;
+        _cmbCpuModel.SelectedIndex = _settings.CpuWorkerModel switch { "v5" => 1, "pdd4" => 2, _ => 0 };
+        _cmbCpuPrecision.SelectedIndex = _settings.CpuWorkerPrecision == "int8" ? 1 : 0;
+        _cmbCpuModel.Enabled = _cmbCpuBackend.SelectedIndex == 0;
+        _cmbCpuPrecision.Enabled = _cmbCpuBackend.SelectedIndex == 0;
+        _numCpuThreads.Value = Math.Clamp(_settings.CpuWorkerThreads, (int)_numCpuThreads.Minimum, (int)_numCpuThreads.Maximum);
+        _numCpuThreads.Enabled = _cmbCpuBackend.SelectedIndex == 0;
         ReloadVoiceList();
     }
 
@@ -322,6 +396,10 @@ public class SettingsForm : Form
         _settings.StopServerOnExit = _chkStopOnExit.Checked;
         _settings.StopForeignServerOnSwitch = _chkStopForeign.Checked;
         _settings.ServerDir = _txtServerDir.Text.Trim();
+        _settings.CpuBackend = _cmbCpuBackend.SelectedIndex == 1 ? "pytorch" : "worker";
+        _settings.CpuWorkerModel = _cmbCpuModel.SelectedIndex switch { 1 => "v5", 2 => "pdd4", _ => "mf" };
+        _settings.CpuWorkerPrecision = _cmbCpuPrecision.SelectedIndex == 1 ? "int8" : "f32";
+        _settings.CpuWorkerThreads = (int)_numCpuThreads.Value;
         _settings.Save();
     }
 }

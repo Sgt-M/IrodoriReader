@@ -26,6 +26,15 @@ public sealed class TtsServerManager
     private Process? _managed;      // アプリが起動したサーバープロセス
     private StreamWriter? _logWriter;
     private int _managedPort;
+    private string? _managedCkpt;   // 自前管理サーバーのチェックポイント（INT8 切替時の再起動判定用）
+
+    /// <summary>高品質モード用の公式 INT8 量子化チェックポイント（Aratako 公開・int8-weight-only・W8A16）。</summary>
+    private const string Int8QualityCheckpoint = "Aratako/Irodori-TTS-v5-Small-Quantized/int8-weight-only";
+
+    /// <summary>高品質モードのチェックポイント/計算精度を解決する。INT8 切替時は公式量子化版+bf16計算
+    /// （int8-weight-only は bf16 計算を想定した公式の使い方に従う）。</summary>
+    private (string Ckpt, string Prec) ResolveQuality() =>
+        _settings.UseInt8Quality ? (Int8QualityCheckpoint, "bf16") : (_settings.QualityCheckpoint, _settings.QualityPrecision);
 
     // ── Job Object（KILL_ON_JOB_CLOSE）──
     // .venv の python.exe はラッパーで、実体は子プロセス（実演: 5MB shim → 6GB python）。
@@ -109,13 +118,13 @@ public sealed class TtsServerManager
         }
     }
 
-    /// <summary>アプリが起動したサーバーを停止する（アプリ終了時）。</summary>
-    public async Task StopAsync()
+    /// <summary>アプリが起動したサーバーを停止する（アプリ終了時・CPU worker モードへの切替時など）。</summary>
+    public async Task StopAsync(string reason = "アプリ終了")
     {
         await _opLock.WaitAsync();
         try
         {
-            await StopManagedCoreAsync("アプリ終了");
+            await StopManagedCoreAsync(reason);
         }
         finally
         {
@@ -129,6 +138,15 @@ public sealed class TtsServerManager
         var targetUrl = cpu ? _settings.CpuServerUrl : fast ? _settings.FastServerUrl : _settings.QualityServerUrl;
         var targetPort = GetPort(targetUrl);
         var mode = cpu ? "CPU" : ModeName(fast);
+        // CPUモード+irodori-cpu worker バックエンド → HTTPサーバーは起動しない
+        // （worker は SpeechEngine/MainForm 側で起動）。既存の自前管理サーバーを停止して資源を解放する。
+        if (cpu && _settings.CpuBackend == "worker")
+        {
+            if (IsManagedRunning)
+                await StopManagedCoreAsync("CPU worker モード（irodori-cpu）");
+            RaiseStatus("CPU worker モード");
+            return;
+        }
 
         // 対象以外のモードURL（稼働中なら停止してVRAM/RAMを解放する）
         var others = new[] { _settings.QualityServerUrl, _settings.FastServerUrl, _settings.CpuServerUrl }
@@ -139,11 +157,23 @@ public sealed class TtsServerManager
         // 1) 対象モードが既に起動中 → そのまま使う。他モードが混走していたら止める
         if (await ProbeAsync(targetUrl, requireLoaded: false, ct))
         {
-            RaiseStatus($"{mode}サーバー稼働中");
-            foreach (var o in others)
-                if (await ProbeAsync(o.Url, requireLoaded: false, ct))
-                    await StopOtherServerAsync(o.Port, o.Url, ct);
-            return;
+            // 同一ポートでもチェックポイントが変わっていたら（INT8 切替など）自前管理サーバーを再起動する
+            var desiredCkpt = (fast || cpu) ? _settings.FastCheckpoint : ResolveQuality().Ckpt;
+            if (IsManagedRunning && _managedPort == targetPort && _managedCkpt != null && _managedCkpt != desiredCkpt)
+            {
+                _log($"チェックポイント変化を検出: {_managedCkpt} → {desiredCkpt}（サーバーを再起動します）");
+                RaiseStatus($"{mode}チェックポイント切替 — サーバーを再起動します...");
+                await StopManagedCoreAsync("チェックポイント切替");
+                // 停止後は下方の起動フローへ続く（return しない）
+            }
+            else
+            {
+                RaiseStatus($"{mode}サーバー稼働中");
+                foreach (var o in others)
+                    if (await ProbeAsync(o.Url, requireLoaded: false, ct))
+                        await StopOtherServerAsync(o.Port, o.Url, ct);
+                return;
+            }
         }
 
         // 2) 対象未起動 → 自前管理プロセス（他モード）を停止
@@ -186,8 +216,8 @@ public sealed class TtsServerManager
             }
             if (await ProbeAsync(targetUrl, requireLoaded: true, ct))
             {
-                var ckpt = (fast || cpu) ? _settings.FastCheckpoint : _settings.QualityCheckpoint;
-                var prec = cpu ? "fp32" : fast ? _settings.FastPrecision : _settings.QualityPrecision;
+                var ckpt = (fast || cpu) ? _settings.FastCheckpoint : ResolveQuality().Ckpt;
+                var prec = cpu ? "fp32" : fast ? _settings.FastPrecision : ResolveQuality().Prec;
                 _log($"サーバー準備完了: PID {launch.Proc.Id}、ポート {targetPort}、{ckpt}（{prec}{(cpu ? "、CPU処理" : "")}）");
                 RaiseStatus($"{mode}サーバー準備完了");
                 return;
@@ -223,10 +253,13 @@ public sealed class TtsServerManager
                 CreateNoWindow = true,
             };
             // pydantic-settings はプロセス環境変数が .env より優先される
+            // チェックポイント/精度はモード＋INT8 切替（ResolveQuality）で解決する
+            var ckpt = (fast || cpu) ? _settings.FastCheckpoint : ResolveQuality().Ckpt;
+            var prec = cpu ? "fp32" : fast ? _settings.FastPrecision : ResolveQuality().Prec;
             psi.EnvironmentVariables["IRODORI_HOST"] = "127.0.0.1";
             psi.EnvironmentVariables["IRODORI_PORT"] = port.ToString();
-            psi.EnvironmentVariables["IRODORI_HF_CHECKPOINT"] = (fast || cpu) ? _settings.FastCheckpoint : _settings.QualityCheckpoint;
-            psi.EnvironmentVariables["IRODORI_MODEL_PRECISION"] = cpu ? "fp32" : fast ? _settings.FastPrecision : _settings.QualityPrecision;
+            psi.EnvironmentVariables["IRODORI_HF_CHECKPOINT"] = ckpt;
+            psi.EnvironmentVariables["IRODORI_MODEL_PRECISION"] = prec;
             if (cpu)
             {
                 // CPU処理モード: モデルもコーデックもCPU実行（VRAM使用ゼロ）。CPUではfp32が最も安全
@@ -248,6 +281,7 @@ public sealed class TtsServerManager
             AssignToJob(proc);
             _managed = proc;
             _managedPort = port;
+            _managedCkpt = ckpt;
             // レース防止: shim が既に実体を生成していた場合もジョブへ拾い込む
             if (_jobHandle != IntPtr.Zero)
                 _ = AssignChildrenToJobAsync(proc.Id);
@@ -287,6 +321,7 @@ public sealed class TtsServerManager
         var proc = _managed;
         if (proc == null) return;
         _managed = null;
+        _managedCkpt = null;
         var port = _managedPort;
         _log($"サーバーを停止します（{reason}）: PID {proc.Id}");
         try
