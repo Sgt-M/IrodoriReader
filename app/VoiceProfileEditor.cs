@@ -57,11 +57,11 @@ public class VoiceProfileEditor : Form
             Padding = new Padding(10, 8, 10, 8),
         };
         root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        // 行高さ: 基本240 / シード80 / サンプル190 / プレビュー88 / 余白(Percent) / ボタン44。
+        // 行高さ: 基本240 / シード88 / サンプル206 / プレビュー88 / 余白(Percent) / ボタン44。
         // 注意: 全行をAbsoluteにすると合計がクライアント高を超え、ボタン行がクリップされる（実体験済み）。
         // 基本情報の行はGroupBoxのタイトル代+TextBox余裕込みで240（216だとStyle captionが切れた実測あり）。
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 240));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 80));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 88));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 206));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 88));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
@@ -141,7 +141,7 @@ public class VoiceProfileEditor : Form
             Padding = new Padding(6, 2, 6, 2),
         };
         grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
+        grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 32));
         grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
 
         var row = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false };
