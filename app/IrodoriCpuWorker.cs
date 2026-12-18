@@ -522,16 +522,16 @@ public sealed class IrodoriCpuWorker : IDisposable
 
     private static async Task<(int code, string output)> RunToolAsync(string exe, string args, CancellationToken ct)
     {
-        using var proc = new Process
+        var psi = new ProcessStartInfo(exe, args)
         {
-            StartInfo = new ProcessStartInfo(exe, args)
-            {
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-            },
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
         };
+        // モデルキャッシュ先を worker と統一（Windows は HOME 未設定のため SPEECH_MODEL_DIR 必須）
+        psi.Environment["SPEECH_MODEL_DIR"] = ModelsDir;
+        using var proc = new Process { StartInfo = psi };
         proc.Start();
         var outTask = proc.StandardOutput.ReadToEndAsync();
         var errTask = proc.StandardError.ReadToEndAsync();

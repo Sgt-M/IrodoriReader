@@ -459,7 +459,11 @@ public class MainForm : Form
         try
         {
             if (cpuWorker)
-                await _cpuWorker!.EnsureReadyAsync();
+            {
+                // worker 確保失敗でも manager ガード（worker モードでは旧サーバー停止）をスキップしない
+                try { await _cpuWorker!.EnsureReadyAsync(); }
+                catch (System.Exception e) { AppLog.Write($"CPU worker 確保失敗: {e.Message}"); }
+            }
             else if (_cpuWorker != null)
                 await _cpuWorker.StopAsync();
             if (_serverManager != null)
