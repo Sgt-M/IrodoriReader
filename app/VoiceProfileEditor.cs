@@ -41,7 +41,7 @@ public class VoiceProfileEditor : Form
         MinimizeBox = false;
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.CenterParent;
-        ClientSize = new Size(640, 688);
+        ClientSize = new Size(640, 712);
         Font = new Font("Meiryo UI", 9F);
         BuildUi();
         LoadProfile();
@@ -57,12 +57,12 @@ public class VoiceProfileEditor : Form
             Padding = new Padding(10, 8, 10, 8),
         };
         root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        // 行高さ: 基本240 / シード88 / サンプル206 / プレビュー88 / 余白(Percent) / ボタン44。
+        // 行高さ: 基本240 / シード88 / サンプル216 / プレビュー88 / 余白(Percent) / ボタン44。
         // 注意: 全行をAbsoluteにすると合計がクライアント高を超え、ボタン行がクリップされる（実体験済み）。
         // 基本情報の行はGroupBoxのタイトル代+TextBox余裕込みで240（216だとStyle captionが切れた実測あり）。
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 240));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 88));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 206));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 216));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 88));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
@@ -175,7 +175,7 @@ public class VoiceProfileEditor : Form
             Padding = new Padding(6, 2, 6, 2),
         };
         grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        foreach (var h in new[] { 56, 30, 34, 60 })
+        foreach (var h in new[] { 56, 30, 38, 60 })
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, h));
 
         _lblRefStatus = new Label
