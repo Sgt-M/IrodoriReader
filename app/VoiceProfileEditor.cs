@@ -296,6 +296,28 @@ public class VoiceProfileEditor : Form
         UpdateRefStatus();
     }
 
+    /// <summary>文字列が数字のみか判定（「くぎゅ2」→「2」のような無意味IDの除外用）。</summary>
+    private static bool IsDigitsOnly(string s) => s.Length > 0 && s.All(char.IsAsciiDigit);
+
+    /// <summary>
+    /// サンプル音声登録の Voice ID 自動提案。
+    /// 既存の有効IDはそのまま採用するが、「none」と数字のみの結果は採用対象外
+    /// （数字のみは「くぎゅ2」→「2」バグの残骸）。名前由来の結果が空または
+    /// 数字のみ（日本語除去で残骸）ならタイムスタンプIDへフォールバックする。
+    /// </summary>
+    private static string SuggestVoiceId(string currentId, string profileName)
+    {
+        if (currentId.Length > 0
+            && VoiceFileStore.IsValidVoiceId(currentId)
+            && !currentId.Equals("none", StringComparison.OrdinalIgnoreCase)
+            && !IsDigitsOnly(currentId))
+            return currentId;
+        var s = VoiceFileStore.SanitizeVoiceId(profileName);
+        if (s.Length == 0 || IsDigitsOnly(s))
+            s = "voice" + DateTime.Now.ToString("yyyyMMddHHmmss");
+        return s;
+    }
+
     /// <summary>IDから拡張子を取り除く（「くぎゅ.wav」→「くぎゅ」など）。文字は加工しない。</summary>
     private static string NormalizeVoiceId(string raw)
     {
@@ -369,17 +391,10 @@ public class VoiceProfileEditor : Form
         _pendingSourceFile = path;
 
         // Voice ID を自動提案: 既存の有効ID → 名前由来 → タイムスタンプ
+        // 数字のみの結果（「くぎゅ2」→「2」など）は不採用でタイムスタンプへフォールバック
+        // （全部「2.wav」登録＋プロファイル間の上書き競合バグへの対策）
         var current = NormalizeVoiceId(_txtVoiceId.Text);
-        string suggestion;
-        if (!IsNoneId(current) && VoiceFileStore.IsValidVoiceId(current))
-            suggestion = current;
-        else
-        {
-            suggestion = VoiceFileStore.SanitizeVoiceId(_txtName.Text);
-            if (suggestion.Length == 0)
-                suggestion = "voice" + DateTime.Now.ToString("yyyyMMddHHmmss");
-        }
-        _txtVoiceId.Text = suggestion;
+        _txtVoiceId.Text = SuggestVoiceId(current, _txtName.Text);
         UpdateRefStatus();
     }
 
@@ -488,6 +503,17 @@ public class VoiceProfileEditor : Form
 
         if (_pendingSourceFile != null)
         {
+            // 競合警告: 別の声色プロファイルが既に同じ Voice ID を使っている場合、
+            // 登録すると共有の参照音声の上書きでそちらの声も差し替わる
+            var other = _settings.Voices.FirstOrDefault(p =>
+                !ReferenceEquals(p, _profile)
+                && string.Equals(p.VoiceId, id, StringComparison.OrdinalIgnoreCase));
+            if (other != null &&
+                MessageBox.Show(this,
+                    $"声色「{other.Name}」が既に Voice ID「{id}」を使用しています。\n" +
+                    $"登録すると参照音声が差し替わり、そちらの声色もこの声で読み上げられるようになります。よろしいですか？",
+                    "声色プロファイル", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+                return;
             try
             {
                 var dest = VoiceFileStore.RegisterFile(_settings, _pendingSourceFile, id);
