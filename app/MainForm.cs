@@ -124,18 +124,18 @@ public class MainForm : Form
             switch (StepsProfile())
             {
                 case "rf":
-                    var vr = _cmbSteps.SelectedIndex switch { 1 => 8, 2 => 12, 3 => 16, 4 => 20, _ => 0 };
+                    var vr = _cmbSteps.SelectedIndex == 0 ? 0 : 2 * _cmbSteps.SelectedIndex + 2;
                     if (_settings.QualityNumSteps != vr) { _settings.QualityNumSteps = vr; _settings.Save(); }
                     break;
                 case "mf":
-                    var vm = _cmbSteps.SelectedIndex switch { 1 => 2, 2 => 8, 3 => 16, _ => 0 };
+                    var vm = _cmbSteps.SelectedIndex == 0 ? 0 : 2 * _cmbSteps.SelectedIndex + 2;
                     if (_settings.FastNumSteps != vm) { _settings.FastNumSteps = vm; _settings.Save(); }
                     break;
                 // fixed (PDD4): 調整不可（コンボ無効済み）
             }
         };
         new ToolTip().SetToolTip(_cmbSteps,
-            "サンプリングステップ数。\n既定 = モデルの既定ステップ数（高品質: RF 40 / 高速・CPU: MeanFlow 4）。\n小さいほど速く低品質、大きいほど高品質で減速します。\n実測 (RTX 5080): 高品質20≒40の1.5倍速、高速2≒4の1.1倍速。");
+            "サンプリングステップ数。\n既定 = モデルの既定ステップ数（高品質: RF 40 / 高速・CPU: MeanFlow 4）。\n小さいほど速く低品質、大きいほど高品質で減速します。\n実測 (RTX 5080): 高品質20≒40の1.5倍速、ステップ減少ほど高速。");
 
         // INT8 量子化切替（高品質モードのみ意味あり・高速/CPU ではグレーアウト）。
         // 切替は settings 保存＋サーバー再起動（TtsServerManager がチェックポイント変化を検出）で即反映。
@@ -372,6 +372,9 @@ public class MainForm : Form
 
     private bool _suppressStepsEvent;
 
+    /// <summary>ステップ数値→コンボindex: 0=既定、4..maxの偶数=(v-2)/2、範囲外（旧値含む）=0。</summary>
+    private static int StepsToIndex(int v, int max) => v == 0 ? 0 : (v >= 4 && v <= max && v % 2 == 0) ? (v - 2) / 2 : 0;
+
     /// <summary>現モード＋worker モデルのステップ数プロファイル: "rf"（QualityNumSteps）/ "mf"（FastNumSteps）/ "fixed"（PDD4 固定4ステップ・調整不可）。</summary>
     private string StepsProfile()
     {
@@ -383,7 +386,7 @@ public class MainForm : Form
     }
 
     /// <summary>ステップ数コンボを現モード＋worker モデル向けに再構築し選択を同期する。
-    /// RF（高品質・worker v5）=既定(40)/8/12/16/20、MeanFlow（高速・CPU MF/PyTorch）=既定(4)/2/8/16、PDD4=固定(4)・無効。</summary>
+    /// RF（高品質・worker v5）= 既定(40)＋4..40の偶数（2刻み）、MeanFlow（高速・CPU MF/PyTorch）= 既定(4)＋4..20の偶数（2刻み）、PDD4=固定(4)・無効。</summary>
     private void UpdateStepsCombo()
     {
         if (_cmbSteps == null || _lblSteps == null || _rbFast == null || _rbCpu == null) return;
@@ -397,13 +400,15 @@ public class MainForm : Form
                 _cmbSteps.Enabled = false;
                 break;
             case "rf":
-                _cmbSteps.Items.AddRange(new object[] { "既定 (40)", "8", "12", "16", "20" });
-                _cmbSteps.SelectedIndex = _settings.QualityNumSteps switch { 8 => 1, 12 => 2, 16 => 3, 20 => 4, _ => 0 };
+                _cmbSteps.Items.Add("既定 (40)");
+                for (int s = 4; s <= 40; s += 2) _cmbSteps.Items.Add(s.ToString());
+                _cmbSteps.SelectedIndex = StepsToIndex(_settings.QualityNumSteps, 40);
                 _cmbSteps.Enabled = true;
                 break;
             default: // mf
-                _cmbSteps.Items.AddRange(new object[] { "既定 (4)", "2", "8", "16" });
-                _cmbSteps.SelectedIndex = _settings.FastNumSteps switch { 2 => 1, 8 => 2, 16 => 3, _ => 0 };
+                _cmbSteps.Items.Add("既定 (4)");
+                for (int s = 4; s <= 20; s += 2) _cmbSteps.Items.Add(s.ToString());
+                _cmbSteps.SelectedIndex = StepsToIndex(_settings.FastNumSteps, 20);
                 _cmbSteps.Enabled = true;
                 break;
         }

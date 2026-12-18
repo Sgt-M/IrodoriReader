@@ -110,11 +110,11 @@ public class AppSettings
     public string CpuWorkerExePath { get; set; } = "";
 
     /// <summary>高品質モード（RF）のサンプリングステップ数。0 = サーバー既定（40ステップ）。
-    /// 小さいほど速く低品質。UI選択値: 8/12/16/20。</summary>
+    /// 小さいほど速く低品質。UI選択値: 4..40の偶数（2刻み）。</summary>
     public int QualityNumSteps { get; set; } = 0;
 
     /// <summary>高速/CPUモード（MeanFlow）のサンプリングステップ数。0 = サーバー既定（4ステップ）。
-    /// UI選択値: 2/8/16。実測: 2≒4の12%速・8/16は減速（品質向上用途）。</summary>
+    /// UI選択値: 4..20の偶数（2刻み）。実測: ステップ減少ほど高速・増加ほど高品質で減速。</summary>
     public int FastNumSteps { get; set; } = 0;
 
     /// <summary>高速モードの計算精度（VRAM節約のため既定bf16）。</summary>
