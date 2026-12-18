@@ -126,6 +126,10 @@ public class AppSettings
     /// <summary>デフォルト音量（0〜100）。</summary>
     public int DefaultVolume { get; set; } = 100;
 
+    /// <summary>true = ウィンドウの ✕ ボタンでアプリを終了する（トレイ最小化の代わり）。
+    /// false（既定）= トレイ最小化（完全終了はトレイ右クリック→［終了］または /exit）。</summary>
+    public bool CloseButtonExits { get; set; } = false;
+
     /// <summary>声色プロファイル一覧。TCP の声質 1..N が この順に対応（0 = 既定）。</summary>
     public List<VoiceProfile> Voices { get; set; } = new();
 

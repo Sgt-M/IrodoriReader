@@ -325,7 +325,8 @@ public class MainForm : Form
     {
         FormClosing += (_, e) =>
         {
-            if (!_reallyExit)
+            // CloseButtonExits=true → ✕でトレイ最小化せずアプリ終了（Program側の後始末が走る）
+            if (!_reallyExit && !_settings.CloseButtonExits)
             {
                 e.Cancel = true;
                 Hide();

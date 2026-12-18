@@ -57,7 +57,7 @@ public class VoiceProfileEditor : Form
             Padding = new Padding(10, 8, 10, 8),
         };
         root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        // 行高さ: 基本240 / シード88 / サンプル216 / プレビュー88 / 余白(Percent) / ボタン44。
+        // 行高さ: 基本240 / シード88 / サンプル216 / プレビュー88 / 余白(Percent) / ボタン52。
         // 注意: 全行をAbsoluteにすると合計がクライアント高を超え、ボタン行がクリップされる（実体験済み）。
         // 基本情報の行はGroupBoxのタイトル代+TextBox余裕込みで240（216だとStyle captionが切れた実測あり）。
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 240));
@@ -65,7 +65,7 @@ public class VoiceProfileEditor : Form
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 216));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 88));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 52));
 
         root.Controls.Add(BuildBasicGroup(), 0, 0);
         root.Controls.Add(BuildSeedGroup(), 0, 1);
