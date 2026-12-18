@@ -104,7 +104,7 @@ public class VoiceProfileEditor : Form
         };
         grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 90));
         grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        foreach (var h in new[] { 30, 20, 58, 20, 58 })
+        foreach (var h in new[] { 30, 26, 58, 26, 58 })
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, h));
 
         _txtName = new TextBox { Dock = DockStyle.Fill };
@@ -113,15 +113,19 @@ public class VoiceProfileEditor : Form
 
         grid.Controls.Add(MakeLabel("名前"), 0, 0);
         grid.Controls.Add(_txtName, 1, 0);
-        grid.Controls.Add(MakeLabel("Voice caption（話者の説明）"), 0, 1);
-        grid.Controls.Add(_txtVoiceCaption, 1, 2);
+        // caption ラベルは2列-span で全幅表示（ TextBox も全幅: 列0 + span 2 でラベル直下に正対配置）
+        var lblVoiceCaption = MakeLabel("Voice caption（話者の説明）");
+        grid.SetColumnSpan(lblVoiceCaption, 2);
+        grid.Controls.Add(lblVoiceCaption, 0, 1);
+        grid.Controls.Add(_txtVoiceCaption, 0, 2);
         grid.SetColumnSpan(_txtVoiceCaption, 2);
         _txtVoiceCaption.Margin = new Padding(3, 0, 3, 3);
-        grid.Controls.Add(MakeLabel("Style caption（話し方の説明）"), 0, 3);
+        var lblStyleCaption = MakeLabel("Style caption（話し方の説明）");
+        grid.SetColumnSpan(lblStyleCaption, 2);
+        grid.Controls.Add(lblStyleCaption, 0, 3);
+        grid.Controls.Add(_txtStyleCaption, 0, 4);
         grid.SetColumnSpan(_txtStyleCaption, 2);
         _txtStyleCaption.Margin = new Padding(3, 0, 3, 3);
-        grid.Controls.Add(_txtStyleCaption, 1, 4);
-        // caption ラベルは2列-span にして全幅表示
         group.Controls.Add(grid);
         return group;
     }
