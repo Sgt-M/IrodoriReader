@@ -87,18 +87,24 @@ public sealed class BouyomiHttpServer : IDisposable
                         break;
                     }
                     var reqVoice = IntParam(query, "voice", 0);
+                    var reqSpeed = IntParam(query, "speed", -1);
+                    var reqVolume = IntParam(query, "volume", -1);
                     var effectiveVoice = _settings.IgnoreRemoteVoiceParam ? _settings.LastVoiceIndex : reqVoice;
+                    var effectiveSpeed = _settings.IgnoreRemoteSpeed ? -1 : reqSpeed;
+                    var effectiveVolume = _settings.IgnoreRemoteVolume ? -1 : reqVolume;
                     var item = new TalkItem
                     {
                         Text = text,
-                        Speed = IntParam(query, "speed", -1),
+                        Speed = effectiveSpeed,
                         Pitch = IntParam(query, "pitch", -1),
-                        Volume = IntParam(query, "volume", -1),
+                        Volume = effectiveVolume,
                         VoiceIndex = effectiveVoice,
                         Source = "HTTP",
                     };
                     var voiceNote = _settings.IgnoreRemoteVoiceParam ? $"→{effectiveVoice}(メイン画面の声色)" : "";
-                    _log($"HTTP 受信 voice={reqVoice}{voiceNote} text={Truncate(text)}");
+                    var speedNote = _settings.IgnoreRemoteSpeed ? $"→{_settings.DefaultSpeed}" : "";
+                    var volNote = _settings.IgnoreRemoteVolume ? $"→{_settings.DefaultVolume}" : "";
+                    _log($"HTTP 受信 voice={reqVoice}{voiceNote} speed={reqSpeed}{speedNote} vol={reqVolume}{volNote} text={Truncate(text)}");
                     _engine.Enqueue(item);
                     await RespondAsync(ctx, 200, "ok");
                     break;

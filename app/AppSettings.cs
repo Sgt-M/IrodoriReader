@@ -134,6 +134,14 @@ public class AppSettings
     /// メイン画面で選択中の声色を使用する。false = 声質 1..N を Voices から解決（棒読みちゃん互換）。</summary>
     public bool IgnoreRemoteVoiceParam { get; set; } = true;
 
+    /// <summary>true（既定）= TCP/HTTP 読み上げはクライアント（送信側）の速度指定を無視し、
+    /// メイン画面スライダー（DefaultSpeed）を使用。false = クライアント指定を使用（棒読みちゃん互換）。</summary>
+    public bool IgnoreRemoteSpeed { get; set; } = true;
+
+    /// <summary>true（既定）= TCP/HTTP 読み上げはクライアント（送信側）の音量指定を無視し、
+    /// メイン画面スライダー（DefaultVolume）を使用。false = クライアント指定を使用（棒読みちゃん互換）。</summary>
+    public bool IgnoreRemoteVolume { get; set; } = true;
+
     /// <summary>声色プロファイル一覧。TCP の声質 1..N が この順に対応（0 = 既定）。</summary>
     public List<VoiceProfile> Voices { get; set; } = new();
 

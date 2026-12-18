@@ -100,7 +100,12 @@ public sealed class BouyomiTcpServer : IDisposable
                     // オプション（既定ON）: クライアント声質を無視→メイン画面選択声色を使用
                     var effectiveVoice = _settings.IgnoreRemoteVoiceParam ? _settings.LastVoiceIndex : voice;
                     var voiceNote = _settings.IgnoreRemoteVoiceParam ? $"→{effectiveVoice}(メイン画面の声色)" : "";
-                    _log($"TCP 受信 [{ip}] cmd=0x{command:X4} voice={voice}{voiceNote} len={length} text={Truncate(text)}");
+                    // オプション（既定ON）: クライアント速度/音量を無視→メイン画面スライダー既定値
+                    var effectiveSpeed = _settings.IgnoreRemoteSpeed ? -1 : speed;
+                    var effectiveVolume = _settings.IgnoreRemoteVolume ? -1 : volume;
+                    var speedNote = _settings.IgnoreRemoteSpeed ? $"→{_settings.DefaultSpeed}" : "";
+                    var volNote = _settings.IgnoreRemoteVolume ? $"→{_settings.DefaultVolume}" : "";
+                    _log($"TCP 受信 [{ip}] cmd=0x{command:X4} voice={voice}{voiceNote} speed={speed}{speedNote} vol={volume}{volNote} len={length} text={Truncate(text)}");
 
                     switch (command)
                     {
@@ -108,9 +113,9 @@ public sealed class BouyomiTcpServer : IDisposable
                             _engine.Enqueue(new TalkItem
                             {
                                 Text = text,
-                                Speed = speed,
+                                Speed = effectiveSpeed,
                                 Pitch = pitch,
-                                Volume = volume,
+                                Volume = effectiveVolume,
                                 VoiceIndex = effectiveVoice,
                                 Source = "TCP",
                             });
