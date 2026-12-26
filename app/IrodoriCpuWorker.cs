@@ -368,7 +368,7 @@ public sealed class IrodoriCpuWorker : IDisposable
         var hasVoice = !string.IsNullOrWhiteSpace(voiceId)
                        && !voiceId.Equals("none", StringComparison.OrdinalIgnoreCase);
         req["voice"] = hasVoice ? voiceId!.Trim() : "none";
-        if (voice?.Seed is int seed && seed >= 0) req["seed"] = seed;
+        if (voice?.Seed is long seed && seed >= 0) req["seed"] = seed;
         // steps: PDD4/PDD2 は非受付（固定ステップ）→ 送らない。v5(RF)=QualityNumSteps、MF=item.NumSteps（エンジンが FastNumSteps 設定）
         _lastStepsSent = 0;
         int steps = 0;

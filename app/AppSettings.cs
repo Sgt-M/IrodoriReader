@@ -19,7 +19,7 @@ public class VoiceProfile
     public string StyleCaption { get; set; } = "";
 
     /// <summary>固定シード。null = 毎回ランダム（合成ごとにサーバーが自動選択）。</summary>
-    public int? Seed { get; set; }
+    public long? Seed { get; set; }
 
     /// <summary>登録済みサンプル音声の元ファイルパス（表示用。実体はサーバーの voices/ フォルダ）。</summary>
     public string RefSourcePath { get; set; } = "";

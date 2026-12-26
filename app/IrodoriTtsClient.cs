@@ -140,7 +140,7 @@ public sealed class IrodoriTtsClient : IDisposable
         if (!string.IsNullOrWhiteSpace(voice?.StyleCaption))
             irodori["style_caption"] = voice!.StyleCaption.Trim();
         // 固定シード（null=ランダム）。同じテキスト+シードなら再現可能な音になる
-        if (voice?.Seed is int seed && seed >= 0)
+        if (voice?.Seed is long seed && seed >= 0)
             irodori["seed"] = seed;
         // サンプリングステップ数（高品質モードRFのみ。0=送らない→サーバー既定(40)）
         if (item.NumSteps > 0)

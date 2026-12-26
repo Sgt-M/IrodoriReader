@@ -330,7 +330,7 @@ public class SettingsForm : Form
             var idText = string.IsNullOrEmpty(v.VoiceId) || v.VoiceId.Equals("none", StringComparison.OrdinalIgnoreCase)
                 ? "声デザイン"
                 : v.VoiceId;
-            var seedText = v.Seed is int s ? $" / seed={s}" : "";
+            var seedText = v.Seed is long s ? $" / seed={s}" : "";
             _lstVoices.Items.Add($"{v.Name}  [{idText}{seedText}]");
         }
         if (selectIndex >= 0 && selectIndex < _lstVoices.Items.Count)

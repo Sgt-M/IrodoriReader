@@ -149,8 +149,9 @@ public class VoiceProfileEditor : Form
         _numSeed = new NumericUpDown
         {
             Minimum = 0,
-            Maximum = 2147483647,
-            Width = 140,
+            Maximum = long.MaxValue,
+            ThousandsSeparator = false,
+            Width = 170,
             Enabled = false,
         };
         _chkSeed.CheckedChanged += (_, _) => _numSeed.Enabled = _chkSeed.Checked;
@@ -288,10 +289,10 @@ public class VoiceProfileEditor : Form
         _txtVoiceCaption.Text = _profile.VoiceCaption;
         _txtStyleCaption.Text = _profile.StyleCaption;
         _txtVoiceId.Text = _profile.VoiceId;
-        if (_profile.Seed is int seed)
+        if (_profile.Seed is long seed)
         {
             _chkSeed.Checked = true;
-            _numSeed.Value = Math.Clamp(seed, (int)_numSeed.Minimum, (int)_numSeed.Maximum);
+            _numSeed.Value = Math.Clamp((decimal)seed, _numSeed.Minimum, _numSeed.Maximum);
         }
         UpdateRefStatus();
     }
@@ -447,7 +448,7 @@ public class VoiceProfileEditor : Form
             VoiceId = IsNoneId(id) ? "none" : id,
             VoiceCaption = _txtVoiceCaption.Text.Trim(),
             StyleCaption = _txtStyleCaption.Text.Trim(),
-            Seed = _chkSeed.Checked ? (int)_numSeed.Value : null,
+            Seed = _chkSeed.Checked ? (long)_numSeed.Value : null,
         };
         _engine.Enqueue(new TalkItem
         {
@@ -499,7 +500,7 @@ public class VoiceProfileEditor : Form
         _profile.VoiceId = IsNoneId(id) ? "none" : id;
         _profile.VoiceCaption = _txtVoiceCaption.Text.Trim();
         _profile.StyleCaption = _txtStyleCaption.Text.Trim();
-        _profile.Seed = _chkSeed.Checked ? (int)_numSeed.Value : null;
+        _profile.Seed = _chkSeed.Checked ? (long)_numSeed.Value : null;
 
         if (_pendingSourceFile != null)
         {
