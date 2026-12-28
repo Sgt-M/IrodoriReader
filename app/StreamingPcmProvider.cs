@@ -87,6 +87,29 @@ public sealed class StreamingPcmProvider : IWaveProvider
         }
     }
 
+    /// <summary>Enqueue 済みのチャンクがすべて Read で消費されたか（再生の追いつき判定）。</summary>
+    public bool IsDrained()
+    {
+        lock (_lock)
+            return _queue.Count == 0 && (_current.Length == 0 || _pos >= _current.Length);
+    }
+
+    /// <summary>drain するまで待つ（タイムアウト ms 以内）。PulseAll で起きる。</summary>
+    public bool WaitDrained(int millisecondsTimeout)
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        lock (_lock)
+        {
+            while (!IsDrained() && watch.ElapsedMilliseconds < millisecondsTimeout)
+            {
+                int left = millisecondsTimeout - (int)watch.ElapsedMilliseconds;
+                if (left <= 0) break;
+                Monitor.Wait(_lock, Math.Min(100, left));
+            }
+        }
+        return IsDrained();
+    }
+
     public int Read(byte[] buffer, int offset, int count)
     {
         lock (_lock)

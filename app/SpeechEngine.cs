@@ -215,6 +215,14 @@ public sealed class SpeechEngine : IDisposable
                         _provider.Enqueue(gen, pcm);
                         chunks++;
                     }
+                    // 再生の追いつきを待つ: クライアント（Speech Cast SP の棒読みちゃん声など）は
+                    // 合成ではなく音声の聞こえ方に合わせて字幕を進めたいので、完了報告をここより後にする。
+                    // スキップ／停止は itemCts で抜ける。
+                    while (!_provider.WaitDrained(200))
+                    {
+                        if (itemCts.IsCancellationRequested) break;
+                        if (Volatile.Read(ref _generation) != gen) break;
+                    }
                     var lastSeed = useWorker ? CpuWorker!.LastSeed : _tts.LastSeed;
                     var seedInfo = lastSeed is long usedSeed ? $"、seed={usedSeed}" : "";
                     // steps 表示: worker = 実際に送信した値（v5=QualityNumSteps / PDD4=送信なし / MF=item 値）
