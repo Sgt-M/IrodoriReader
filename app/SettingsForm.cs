@@ -22,6 +22,7 @@ public class SettingsForm : Form
     private CheckBox _chkRemoteVoiceUseUi = null!;
     private CheckBox _chkRemoteSpeed = null!;
     private CheckBox _chkRemoteVolume = null!;
+    private CheckBox _chkSaveWav = null!;
     private TextBox _txtServerDir = null!;
     private ComboBox _cmbCpuBackend = null!;
     private ComboBox _cmbCpuModel = null!;
@@ -39,7 +40,7 @@ public class SettingsForm : Form
         MaximizeBox = false;
         MinimizeBox = false;
         StartPosition = FormStartPosition.CenterParent;
-        ClientSize = new Size(660, 1018);
+        ClientSize = new Size(660, 1049);
         Font = new Font("Meiryo UI", 9F);
         BuildUi();
         LoadValues();
@@ -159,18 +160,18 @@ public class SettingsForm : Form
         {
             Text = "サーバー管理（VRAM節約: 選択モードのサーバーのみ起動）",
             Dock = DockStyle.Top,
-            Height = 276,
+            Height = 307,
             Padding = new Padding(10, 4, 10, 4),
         };
         var srvGrid = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
             ColumnCount = 2,
-            RowCount = 8,
+            RowCount = 9,
         };
         srvGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         srvGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 360));
-        for (var i = 0; i < 8; i++) srvGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 31));
+        for (var i = 0; i < 9; i++) srvGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 31));
 
         _chkManageServer = new CheckBox { Text = "TTSサーバーを自動起動／停止する", AutoSize = true };
         _chkStopOnExit = new CheckBox { Text = "アプリ終了時にサーバーも停止する", AutoSize = true };
@@ -179,6 +180,7 @@ public class SettingsForm : Form
         _chkRemoteVoiceUseUi = new CheckBox { Text = "TCP/HTTP読み上げはメイン画面の選択声色を使用（送信側声質指定を無視）", AutoSize = true };
         _chkRemoteSpeed = new CheckBox { Text = "TCP/HTTP読み上げはメイン画面の速度を使用（送信側速度指定を無視）", AutoSize = true };
         _chkRemoteVolume = new CheckBox { Text = "TCP/HTTP読み上げはメイン画面の音量を使用（送信側音量指定を無視）", AutoSize = true };
+        _chkSaveWav = new CheckBox { Text = "読み上げ音声をWAVファイルとして保存する（exe隣の wav フォルダ）", AutoSize = true };
         _txtServerDir = new TextBox { Width = 360 };
 
         srvGrid.Controls.Add(_chkManageServer, 0, 0);
@@ -195,16 +197,18 @@ public class SettingsForm : Form
         srvGrid.SetColumnSpan(_chkRemoteSpeed, 2);
         srvGrid.Controls.Add(_chkRemoteVolume, 0, 6);
         srvGrid.SetColumnSpan(_chkRemoteVolume, 2);
+        srvGrid.Controls.Add(_chkSaveWav, 0, 7);
+        srvGrid.SetColumnSpan(_chkSaveWav, 2);
         srvGrid.Controls.Add(new Label
         {
             Text = "サーバーフォルダ（空 = 自動検出）",
             AutoSize = true,
             Anchor = AnchorStyles.Left,
             Margin = new Padding(3, 6, 3, 3),
-        }, 0, 7);
+        }, 0, 8);
         _txtServerDir.Margin = new Padding(3, 3, 3, 3);
         _txtServerDir.Anchor = AnchorStyles.Left;
-        srvGrid.Controls.Add(_txtServerDir, 1, 7);
+        srvGrid.Controls.Add(_txtServerDir, 1, 8);
         serverGroup.Controls.Add(srvGrid);
 
         // ── 中央: CPU モード（バックエンド選択・irodori-cpu worker / PyTorch サーバー） ──
@@ -311,6 +315,7 @@ public class SettingsForm : Form
         _chkRemoteVoiceUseUi.Checked = _settings.IgnoreRemoteVoiceParam;
         _chkRemoteSpeed.Checked = _settings.IgnoreRemoteSpeed;
         _chkRemoteVolume.Checked = _settings.IgnoreRemoteVolume;
+        _chkSaveWav.Checked = _settings.SaveWavReads;
         _txtServerDir.Text = _settings.ServerDir;
         _cmbCpuBackend.SelectedIndex = _settings.CpuBackend == "pytorch" ? 1 : 0;
         _cmbCpuModel.SelectedIndex = _settings.CpuWorkerModel switch { "v5" => 1, "pdd4" => 2, _ => 0 };
@@ -419,6 +424,7 @@ public class SettingsForm : Form
         _settings.IgnoreRemoteVoiceParam = _chkRemoteVoiceUseUi.Checked;
         _settings.IgnoreRemoteSpeed = _chkRemoteSpeed.Checked;
         _settings.IgnoreRemoteVolume = _chkRemoteVolume.Checked;
+        _settings.SaveWavReads = _chkSaveWav.Checked;
         _settings.ServerDir = _txtServerDir.Text.Trim();
         _settings.CpuBackend = _cmbCpuBackend.SelectedIndex == 1 ? "pytorch" : "worker";
         _settings.CpuWorkerModel = _cmbCpuModel.SelectedIndex switch { 1 => "v5", 2 => "pdd4", _ => "mf" };

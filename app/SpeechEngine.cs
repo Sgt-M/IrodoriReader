@@ -202,6 +202,7 @@ public sealed class SpeechEngine : IDisposable
                     var started = DateTime.Now;
                     var chunks = 0;
                     var firstChunkMs = -1L;
+                    var wavBuffer = _settings.SaveWavReads ? new List<byte>() : null;
 
                     // バックエンド選択: CPU+worker = irodori-cpu（WAVラップ済みチャンク）/ それ以外 = HTTPサーバー（SSE）
                     IAsyncEnumerable<byte[]> source = useWorker
@@ -211,6 +212,7 @@ public sealed class SpeechEngine : IDisposable
                     {
                         if (Volatile.Read(ref _generation) != gen) break; // スキップ済み
                         var pcm = WavToPcm16(wav, volumeFactor);
+                        wavBuffer?.AddRange(pcm);
                         if (firstChunkMs < 0) firstChunkMs = (long)(DateTime.Now - started).TotalMilliseconds;
                         _provider.Enqueue(gen, pcm);
                         chunks++;
@@ -222,6 +224,13 @@ public sealed class SpeechEngine : IDisposable
                     {
                         if (itemCts.IsCancellationRequested) break;
                         if (Volatile.Read(ref _generation) != gen) break;
+                    }
+                    // WAV保存（設定 SaveWavReads・既定ON）: スキップでなくPCM蓄積ありなら wavフォルダへ書き出し
+                    if (_settings.SaveWavReads && wavBuffer != null && wavBuffer.Count > 0
+                        && Volatile.Read(ref _generation) == gen)
+                    {
+                        try { SaveWavFile(wavBuffer, item.Text); }
+                        catch (Exception e) { _log($"WAV保存失敗: {e.Message}"); }
                     }
                     var lastSeed = useWorker ? CpuWorker!.LastSeed : _tts.LastSeed;
                     var seedInfo = lastSeed is long usedSeed ? $"、seed={usedSeed}" : "";
@@ -272,6 +281,32 @@ public sealed class SpeechEngine : IDisposable
     {
         if (item.Volume >= 0) return Math.Clamp(item.Volume, 0, 100);
         return Math.Clamp(_settings.DefaultVolume, 0, 100);
+    }
+
+    /// <summary>蓄積PCM（48kHz/16bit/ステレオ）を exe隣の wav フォルダへWAV書き出し。ファイル名=時刻＋本文断片・衝突時連番。</summary>
+    private void SaveWavFile(List<byte> pcm, string text)
+    {
+        var dir = Path.Combine(AppContext.BaseDirectory, "wav");
+        Directory.CreateDirectory(dir);
+        var stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss");
+        var snip = SanitizeWavName(text);
+        var path = Path.Combine(dir, $"{stamp}_{snip}.wav");
+        for (var n = 2; File.Exists(path); n++)
+            path = Path.Combine(dir, $"{stamp}_{snip}_{n}.wav");
+        using (var w = new WaveFileWriter(path, StreamingPcmProvider.TargetFormat))
+            w.Write(pcm.ToArray(), 0, pcm.Count);
+        var secs = pcm.Count / (double)StreamingPcmProvider.TargetFormat.AverageBytesPerSecond;
+        _log($"WAV保存: {Path.GetFileName(path)}（{secs:F1}秒）");
+    }
+
+    private static string SanitizeWavName(string text)
+    {
+        var invalid = Path.GetInvalidFileNameChars();
+        var s = new string(text.Where(c => Array.IndexOf(invalid, c) < 0).ToArray());
+        s = s.Replace('\r', ' ').Replace('\n', ' ').Trim();
+        while (s.Contains("  ")) s = s.Replace("  ", " ");
+        if (s.Length > 16) s = s[..16];
+        return s.Length == 0 ? "audio" : s;
     }
 
     /// <summary>WAV バイト列を 48kHz/16bit/ステレオ PCM に変換し、音量を適用する。</summary>

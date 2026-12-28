@@ -142,6 +142,9 @@ public class AppSettings
     /// メイン画面スライダー（DefaultVolume）を使用。false = クライアント指定を使用（棒読みちゃん互換）。</summary>
     public bool IgnoreRemoteVolume { get; set; } = true;
 
+    /// <summary>true（既定）= 読み上げ完了ごとに音声を exe隣の wav フォルダへWAV保存（48kHz/16bit/ステレオ・再生相当）。</summary>
+    public bool SaveWavReads { get; set; } = true;
+
     /// <summary>声色プロファイル一覧。TCP の声質 1..N が この順に対応（0 = 既定）。</summary>
     public List<VoiceProfile> Voices { get; set; } = new();
 
