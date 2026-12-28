@@ -271,6 +271,14 @@ public sealed class TtsServerManager
             // ススパイク消滅を確認（初発話 max -116ms・中央値 -15ms・コストゼロ）
             psi.EnvironmentVariables["IRODORI_EMPTY_CACHE_INTERVAL"] = "0";
 
+            // 親環境の PYTHONPATH/VIRTUAL_ENV/PYTHONHOME を除去する。サーバーは自前の .venv だけを使う
+            // べきで、親（例: 別バージョンの venv）の site-packages が混入すると壊れる。実演:
+            // hermes の PYTHONPATH に混入した cp314 版 pydantic_core が 3.12 .venv で
+            // ImportError(ArgsKwargs) を起こしサーバーが起動クラッシュしていた。
+            psi.EnvironmentVariables.Remove("PYTHONPATH");
+            psi.EnvironmentVariables.Remove("VIRTUAL_ENV");
+            psi.EnvironmentVariables.Remove("PYTHONHOME");
+
             var proc = Process.Start(psi);
             if (proc == null)
             {
