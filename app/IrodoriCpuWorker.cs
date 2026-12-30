@@ -375,7 +375,10 @@ public sealed class IrodoriCpuWorker : IDisposable
         if (kind == "v5" && _settings.QualityNumSteps > 0) steps = Math.Min(_settings.QualityNumSteps, 200);
         else if (kind == "mf" && item.NumSteps > 0) steps = Math.Min(item.NumSteps, 200);
         if (steps > 0) { req["steps"] = steps; _lastStepsSent = steps; }
-        if (item.Speed > 0) req["speed"] = Math.Round(Math.Clamp(item.Speed / 100.0, 0.25, 4.0), 3);
+        if (item.Speed > 0 && !_settings.StretchSpeedOnClient)
+            req["speed"] = Math.Round(Math.Clamp(item.Speed / 100.0, 0.25, 4.0), 3);
+        // StretchSpeedOnClient=true のとき speed は送らない（1.0x 合成 → アプリ側 WSOLA で伸縮）。
+        // 送ると予測長÷speed を強制され、参照音声が文途中で終わった/末尾無音の実測あり。
         if (!string.IsNullOrWhiteSpace(voice?.StyleCaption)) req["instructions"] = voice!.StyleCaption.Trim();
         // voice_caption: v5(RF)/PDD のみ受付（voice=none 時）。MF は非対応 → 送らない
         if (kind != "mf" && !hasVoice && !string.IsNullOrWhiteSpace(voice?.VoiceCaption))

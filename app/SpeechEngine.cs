@@ -53,6 +53,7 @@ public sealed class SpeechEngine : IDisposable
     {
         _settings = settings;
         _log = log;
+        _tts.SuppressSpeedParam = settings.StretchSpeedOnClient;
         _workerTask = Task.Run(() => WorkerLoopAsync(_workerCts.Token));
     }
 
@@ -203,6 +204,15 @@ public sealed class SpeechEngine : IDisposable
                     var chunks = 0;
                     var firstChunkMs = -1L;
                     var wavBuffer = _settings.SaveWavReads ? new List<byte>() : null;
+                    // 速度: StretchSpeedOnClient（既定）= 合成は常に 1.0x で行い、アプリ側 WSOLA で
+                    // ピッチ保持のまま時間伸縮する。モデルへ speed を送ると予測長÷speed を強制され、
+                    // 参照音声が文中で発話終了/末尾無音になる切り詰めの実測がある（worker は検知しない）。
+                    PcmWsolaStretcher? stretcher = null;
+                    if (_settings.StretchSpeedOnClient && item.Speed > 0)
+                    {
+                        double sf = Math.Clamp(item.Speed / 100.0, 0.25, 4.0);
+                        if (Math.Abs(sf - 1.0) > 0.005) stretcher = new PcmWsolaStretcher(sf);
+                    }
 
                     // バックエンド選択: CPU+worker = irodori-cpu（WAVラップ済みチャンク）/ それ以外 = HTTPサーバー（SSE）
                     IAsyncEnumerable<byte[]> source = useWorker
@@ -211,11 +221,26 @@ public sealed class SpeechEngine : IDisposable
                     await foreach (var wav in source)
                     {
                         if (Volatile.Read(ref _generation) != gen) break; // スキップ済み
+                        chunks++;
                         var pcm = WavToPcm16(wav, volumeFactor);
+                        if (stretcher != null)
+                        {
+                            pcm = stretcher.Process(pcm);
+                            if (pcm.Length == 0) continue; // ストレッチ入力がフレーム未満
+                        }
                         wavBuffer?.AddRange(pcm);
                         if (firstChunkMs < 0) firstChunkMs = (long)(DateTime.Now - started).TotalMilliseconds;
                         _provider.Enqueue(gen, pcm);
-                        chunks++;
+                    }
+                    // ストレッチ残余の確定（スキップ済みなら再生・保存とも打ち切りなので Flush しない）
+                    if (stretcher != null && Volatile.Read(ref _generation) == gen)
+                    {
+                        var tail = stretcher.Flush();
+                        if (tail.Length > 0)
+                        {
+                            wavBuffer?.AddRange(tail);
+                            _provider.Enqueue(gen, tail);
+                        }
                     }
                     // 再生の追いつきを待つ: クライアント（Speech Cast SP の棒読みちゃん声など）は
                     // 合成ではなく音声の聞こえ方に合わせて字幕を進めたいので、完了報告をここより後にする。
@@ -238,7 +263,8 @@ public sealed class SpeechEngine : IDisposable
                     var stepsShown = useWorker ? CpuWorker!.LastStepsSent : item.NumSteps;
                     var stepsInfo = stepsShown > 0 ? $"、steps={stepsShown}" : "";
                     var voiceInfo = voice is null ? "" : $"、声色「{voice.Name}」(id={voice.VoiceId})";
-                    _log($"読み上げ完了: {chunks} チャンク{voiceInfo}、初発話 {firstChunkMs} ms、speed={item.Speed / 100.0:F2}x{stepsInfo}{seedInfo}");
+                    var stretchInfo = stretcher != null ? "(stretch)" : "";
+                    _log($"読み上げ完了: {chunks} チャンク{voiceInfo}、初発話 {firstChunkMs} ms、speed={item.Speed / 100.0:F2}x{stretchInfo}{stepsInfo}{seedInfo}");
                     ItemFinished?.Invoke(item, chunks);
                 }
                 catch (OperationCanceledException) { /* skip/stop */ }

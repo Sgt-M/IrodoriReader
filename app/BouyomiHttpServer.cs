@@ -110,19 +110,23 @@ public sealed class BouyomiHttpServer : IDisposable
                     break;
                 }
                 case "/pause":
+                    _log($"HTTP /pause ← {DescribeClient(ctx)}");
                     _engine.Pause();
                     await RespondAsync(ctx, 200, "ok");
                     break;
                 case "/resume":
+                    _log($"HTTP /resume ← {DescribeClient(ctx)}");
                     _engine.Resume();
                     await RespondAsync(ctx, 200, "ok");
                     break;
                 case "/skip":
+                    _log($"HTTP /skip ← {DescribeClient(ctx)}");
                     _engine.Skip();
                     await RespondAsync(ctx, 200, "ok");
                     break;
                 case "/stop":
                 case "/clear":
+                    _log($"HTTP {ctx.Request.Url?.AbsolutePath ?? "?"} ← {DescribeClient(ctx)}");
                     _engine.StopAll();
                     await RespondAsync(ctx, 200, "ok");
                     break;
@@ -190,6 +194,15 @@ public sealed class BouyomiHttpServer : IDisposable
     {
         var oneLine = s.Replace('\r', ' ').Replace('\n', ' ');
         return oneLine.Length <= max ? oneLine : oneLine[..max] + "…";
+    }
+
+    /// <summary>制御系エンドポイント（/stop /clear /skip /pause /resume）の発生源。
+    /// 「停止＋クリア」が誰から来たか（リーダの再接続/破棄ロジック等）を切り分けるため。</summary>
+    private static string DescribeClient(HttpListenerContext ctx)
+    {
+        var ua = ctx.Request.Headers["User-Agent"];
+        if (string.IsNullOrWhiteSpace(ua)) ua = "(UAなし)";
+        return $"{ctx.Request.RemoteEndPoint}｜{ua}";
     }
 
     public void Dispose()

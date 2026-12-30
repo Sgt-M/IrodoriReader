@@ -5,7 +5,9 @@ internal static class Program
     [STAThread]
     private static void Main()
     {
-        using var mutex = new Mutex(true, @"Local\IrodoriReaderApp", out var createdNew);
+        // IRODORI_INSTANCE 設定時は Mutex 名に接尾辞（開発テストの並行起動用・既定は単一インスタンス）
+        string instSuffix = Environment.GetEnvironmentVariable("IRODORI_INSTANCE") ?? "";
+        using var mutex = new Mutex(true, $@"Local\IrodoriReaderApp{instSuffix}", out var createdNew);
         if (!createdNew)
         {
             MessageBox.Show(

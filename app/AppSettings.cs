@@ -146,6 +146,13 @@ public class AppSettings
     /// <summary>true（既定）= 読み上げ完了ごとに音声を exe隣の wav フォルダへWAV保存（48kHz/16bit/ステレオ・再生相当）。</summary>
     public bool SaveWavReads { get; set; } = true;
 
+    /// <summary>
+    /// true（既定）= 速度変更をアプリ側の時間ストレッチ（WSOLA・ピッチ保持）で行い、
+    /// 合成には常に 1.0x を送る。false = 従来どおりバックエンドへ speed を送る
+    /// （モデルが予測長÷speed に強制され、参照音声で文末切り詰めが発生しうる）。
+    /// </summary>
+    public bool StretchSpeedOnClient { get; set; } = true;
+
     /// <summary>声色プロファイル一覧。TCP の声質 1..N が この順に対応（0 = 既定）。</summary>
     public List<VoiceProfile> Voices { get; set; } = new();
 

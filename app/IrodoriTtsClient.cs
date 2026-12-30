@@ -25,11 +25,14 @@ public sealed class IrodoriTtsClient : IDisposable
     /// <summary>直近の合成で使用されたシード（SSE audio_chunk の seed）。再現用。</summary>
     public long? LastSeed { get; private set; }
 
+    /// <summary>true = リクエストへ speed を送らない（アプリ側ストレッチで速度変更）。SpeechEngine が設定から設定する。</summary>
+    public bool SuppressSpeedParam { get; set; }
+
     /// <summary>一括合成（全チャンク完成後に返す）。</summary>
     public async Task<byte[]> SynthesizeAsync(
         string serverUrl, TalkItem item, VoiceProfile? voice, bool allowVoiceCaption, CancellationToken ct)
     {
-        var payload = BuildPayload(serverUrl, item, voice, allowVoiceCaption, stream: false);
+        var payload = BuildPayload(serverUrl, item, voice, allowVoiceCaption, stream: false, SuppressSpeedParam);
         using var req = new HttpRequestMessage(HttpMethod.Post, $"{serverUrl.TrimEnd('/')}/v1/audio/speech");
         req.Content = new StringContent(JsonSerializer.Serialize(payload, JsonOptions), Encoding.UTF8, "application/json");
         using var resp = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
@@ -43,7 +46,7 @@ public sealed class IrodoriTtsClient : IDisposable
         [EnumeratorCancellation] CancellationToken ct)
     {
         LastSeed = null;
-        var payload = BuildPayload(serverUrl, item, voice, allowVoiceCaption, stream: true);
+        var payload = BuildPayload(serverUrl, item, voice, allowVoiceCaption, stream: true, SuppressSpeedParam);
         using var req = new HttpRequestMessage(HttpMethod.Post, $"{serverUrl.TrimEnd('/')}/v1/audio/speech");
         req.Content = new StringContent(JsonSerializer.Serialize(payload, JsonOptions), Encoding.UTF8, "application/json");
         req.Headers.Accept.ParseAdd("text/event-stream");
@@ -109,7 +112,7 @@ public sealed class IrodoriTtsClient : IDisposable
     }
 
     private static Dictionary<string, object?> BuildPayload(
-        string serverUrl, TalkItem item, VoiceProfile? voice, bool allowVoiceCaption, bool stream)
+        string serverUrl, TalkItem item, VoiceProfile? voice, bool allowVoiceCaption, bool stream, bool suppressSpeed)
     {
         var payload = new Dictionary<string, object?>
         {
@@ -119,7 +122,8 @@ public sealed class IrodoriTtsClient : IDisposable
         };
 
         // 棒読みちゃん速度（50〜300、100=標準）→ Irodori speed（0.25〜4.0）
-        if (item.Speed > 0)
+        // suppressSpeed（既定）= 送らない: 1.0x 合成 → アプリ側 WSOLA で伸縮（モデル側長さ強制の切り詰め回避）
+        if (item.Speed > 0 && !suppressSpeed)
         {
             var speed = Math.Clamp(item.Speed / 100.0, 0.25, 4.0);
             payload["speed"] = Math.Round(speed, 3);
