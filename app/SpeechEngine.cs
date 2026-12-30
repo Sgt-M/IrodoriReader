@@ -213,6 +213,8 @@ public sealed class SpeechEngine : IDisposable
                         double sf = Math.Clamp(item.Speed / 100.0, 0.25, 4.0);
                         if (Math.Abs(sf - 1.0) > 0.005) stretcher = new PcmWsolaStretcher(sf);
                     }
+                    // HTTP サーバー経路の speed 送信抑止も設定の現在値を毎回反映（ダイアログ変更を再起動なしで有効化）
+                    _tts.SuppressSpeedParam = _settings.StretchSpeedOnClient;
 
                     // バックエンド選択: CPU+worker = irodori-cpu（WAVラップ済みチャンク）/ それ以外 = HTTPサーバー（SSE）
                     IAsyncEnumerable<byte[]> source = useWorker
